@@ -1,10 +1,12 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import "./App.css";
 import { supabase } from "./supabase";
 import TimetableViewer from "./TimetableViewer";
 import TasksPage from "./TasksPage";
-import DeadlineList from "./DeadlineList";
+import DeadlineList, { TodayHero } from "./DeadlineList";
+import ImportModal from "./ImportModal";
 import CalendarSync from "./CalendarSync";
+import SubjectPicker from "./SubjectPicker";
 import "./shell.css";
 import { createDailyPlannerTask, deleteDailyPlannerTask, fetchDailyPlannerTasks, updateDailyPlannerTask, updateDailyPlannerTaskOrder } from "./dailyPlannerApi";
 import { formatTaskTime, getAlignedWeekDates, getAlignedWeekRowCount, getDateInTimeZone, getLocalDate, shouldShowPlannerReminder, sortDayTasks } from "./dailyPlannerUtils";
@@ -303,8 +305,8 @@ const CUSTOM_SUBJECT_COLORS = [
   "#c026d3",
 ];
 
-const COURSE_SUBJECT_LIMIT = 8;
-const CUSTOM_SUBJECT_LIMIT = 8;
+const COURSE_SUBJECT_LIMIT = 40;
+const CUSTOM_SUBJECT_LIMIT = 40;
 
 function getSubjectKey(label) {
   return (label || "").trim().replace(/\s+/g, " ").toLowerCase();
@@ -595,6 +597,18 @@ export default function App() {
   const [listDays, setListDays] = useState(14);
   const [rangeEvents, setRangeEvents] = useState([]);
   const [tasksDate, setTasksDate] = useState(null);
+  const [toast, setToast] = useState(null);
+  const [showImport, setShowImport] = useState(false);
+  const calendarWrapRef = useRef(null);
+  const toastTimer = useRef(null);
+  function cheer(kind) {
+    const zh = ["搞定一个 ✓", "又少一件事", "漂亮，继续", "完成 ✓ 给自己点个赞"];
+    const en = ["Done ✓", "One less thing", "Nice, keep going", "Done ✓ well played"];
+    const pool = lang === "zh" ? zh : en;
+    setToast({ id: Date.now(), kind, text: pool[Math.floor(Math.random() * pool.length)] });
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 1800);
+  }
   const [showSettings, setShowSettings] = useState(false);
 
   const T = LANG[lang];
@@ -630,6 +644,16 @@ export default function App() {
   }, [semId]);
   useEffect(() => { localStorage.setItem("xmum_page", page); }, [page]);
   useEffect(() => { localStorage.setItem("xmum_ddlView", ddlView); }, [ddlView]);
+  // Open the semester grid at the current week instead of Week 1.
+  useEffect(() => {
+    if (page !== "ddl" || ddlView !== "grid") return;
+    const frame = requestAnimationFrame(() => {
+      const wrap = calendarWrapRef.current;
+      const target = wrap?.querySelector("td[data-today]") || wrap?.querySelector("tr.is-current-week");
+      if (target) target.scrollIntoView({ block: "center", inline: "nearest", behavior: "auto" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [page, ddlView, semId, user]);
   useEffect(() => { localStorage.setItem("xmum_startDay", startDay); }, [startDay]);
   useEffect(() => { localStorage.setItem("xmum_dateStyle", dateStyle); }, [dateStyle]);
   useEffect(() => { localStorage.setItem("xmum_lang", lang); }, [lang]);
@@ -749,6 +773,7 @@ export default function App() {
   }
 
   async function togglePlannerTask(task) {
+    if (!task.is_completed) cheer("task");
     return updatePlannerTask(task, { is_completed: !task.is_completed });
   }
 
@@ -870,8 +895,8 @@ export default function App() {
     } else {
       const newEvent = {
         user_id: user.id,
-        date: selectedDate,
         ...cleanForm,
+        date: cleanForm.date || selectedDate,
         done: false,
       };
 
@@ -896,6 +921,7 @@ export default function App() {
   }
 
   async function toggleDone(id, currentDone) {
+    if (!currentDone) cheer("ddl");
     const { error } = await supabase
       .from("events")
       .update({ done: !currentDone })
@@ -1167,6 +1193,57 @@ export default function App() {
     } else {
       setNewCourseLabel("");
     }
+  }
+
+  // Inline creation from the event form; picks the next palette color.
+  async function createSubjectInline(label, kind) {
+    if (!user) return null;
+    const clean = normalizeSubjectLabel(label);
+    if (!clean) return null;
+    const current = sanitizeSubjects(subjects);
+    const palette = kind === "custom" ? CUSTOM_SUBJECT_COLORS : COURSE_COLORS;
+    const used = current.filter(item => item.kind === kind).map(item => item.color);
+    const color = palette.find(c => !used.includes(c)) || palette[used.length % palette.length];
+    const inserted = await insertSemesterSubject(user.id, semId, { kind, label: clean, color });
+    if (!inserted) return null;
+    setCleanSubjects([...current, inserted]);
+    return inserted;
+  }
+
+  async function importParsed({ events: newEvents, tasks: newTasks, subjects: newSubjects }) {
+    let failed = 0;
+    if (newSubjects.length) {
+      const current = sanitizeSubjects(subjects);
+      const withColors = newSubjects.map((item, i) => {
+        const palette = item.kind === "custom" ? CUSTOM_SUBJECT_COLORS : COURSE_COLORS;
+        const used = current.filter(s => s.kind === item.kind).map(s => s.color);
+        const free = palette.filter(c => !used.includes(c));
+        return { ...item, color: free[i] || palette[(used.length + i) % palette.length] };
+      });
+      const inserted = await insertSemesterSubjects(user.id, semId, withColors);
+      if (inserted.length) setCleanSubjects([...current, ...inserted]);
+    }
+    let addedEvents = 0;
+    if (newEvents.length) {
+      const { data, error } = await supabase.from("events")
+        .insert(newEvents.map(ev => ({ ...ev, user_id: user.id })))
+        .select("id,date,type,course,title,location,time,done");
+      if (error) { console.error(error); failed += newEvents.length; }
+      else {
+        addedEvents = data.length;
+        updateEventsAndCache([...events, ...data]);
+        setRangeEvents(current => [...current, ...data.filter(ev => !ev.date.startsWith("WEEK:"))]);
+      }
+    }
+    let addedTasks = 0;
+    if (newTasks.length) {
+      const { data, error } = await supabase.from("daily_planner_tasks")
+        .insert(newTasks.map((task, i) => ({ ...task, user_id: user.id, is_completed: false, sort_order: 100 + i })))
+        .select("id,user_id,task_date,period,title,is_completed,sort_order,start_time,event_id,created_at,updated_at");
+      if (error) { console.error(error); failed += newTasks.length; }
+      else { addedTasks = data.length; setPlannerTasks(current => [...current, ...data]); }
+    }
+    return { events: addedEvents, tasks: addedTasks, failed };
   }
 
   async function deleteSubject(id) {
@@ -1494,11 +1571,23 @@ export default function App() {
           {page === "ddl" && (
             <button className="btn btn-primary" onClick={openAddForToday}>{lang === "zh" ? "+ 添加" : "+ Add"}</button>
           )}
+          <button className="btn btn-icon" aria-label={lang === "zh" ? "导入" : "Import"} title={lang === "zh" ? "批量导入" : "Import"} onClick={() => setShowImport(true)}>⇪</button>
           <button className="btn btn-icon" aria-label={lang === "zh" ? "设置" : "Settings"} onClick={() => setShowSettings(true)}>
             ⚙{pendingInboxCount > 0 && <span className="dot" />}
           </button>
         </div>
       </header>
+
+      {showImport && (
+        <ImportModal
+          semId={semId}
+          events={allEvents}
+          tasks={plannerTasks}
+          subjects={subjects}
+          onImport={importParsed}
+          onClose={() => setShowImport(false)}
+        />
+      )}
 
       {showSettings && (
         <div className="share-overlay" onClick={e => { if (e.target === e.currentTarget) setShowSettings(false); }}>
@@ -1538,6 +1627,7 @@ export default function App() {
               </select>
             </label>
             <div className="settings-grid">
+              <button className="btn" onClick={() => { setShowSettings(false); setShowImport(true); }}>{lang === "zh" ? "批量导入" : "Import"}</button>
               <button className="btn" onClick={() => { setShowSettings(false); setShowSubjects(true); }}>{T.subjects}</button>
               <button className="btn" onClick={() => { setShowSettings(false); setShowCalendar(true); }}>{lang === "zh" ? "校历" : "Academic calendar"}</button>
               <button className="btn" onClick={() => { setShowSettings(false); setShowTimetable(true); }}>{lang === "zh" ? "课程表" : "Timetable"}</button>
@@ -1964,7 +2054,7 @@ export default function App() {
       </div>
       <div className={`main ${panelOpen || selectedWeek ? "panel-open" : "panel-closed"} ${ddlView === "list" ? "is-list" : "is-grid"}`}>
         {/* CALENDAR */}
-        <div className="calendar-wrap">
+        <div className="calendar-wrap" ref={calendarWrapRef}>
           {ddlView === "list" ? (
             <DeadlineList
               today={today}
@@ -1979,6 +2069,24 @@ export default function App() {
               onOpenDate={openDate}
               onOpenWeek={openWeek}
               onMore={() => setListDays(n => n + 14)}
+              hero={(
+                <TodayHero
+                  today={today}
+                  events={allEvents}
+                  taskCounts={{
+                    total: plannerTasks.filter(task => task.task_date === today).length,
+                    completed: plannerTasks.filter(task => task.task_date === today && task.is_completed).length,
+                  }}
+                  weekLabel={(rows.find(row => row.weekIndex !== null && row.dates.includes(today)) || {}).label || ""}
+                  lang={lang}
+                  getVisualColor={getVisualColor}
+                  isEmpty={allEvents.length === 0 && plannerTasks.length === 0}
+                  onAdd={openAddForToday}
+                  onGoTasks={() => { setTasksDate(today); setPage("tasks"); }}
+                  onOpenSync={() => setShowSettings(true)}
+                  onImport={() => setShowImport(true)}
+                />
+              )}
             />
           ) : (
           <table className="cal-table">
@@ -2004,7 +2112,7 @@ export default function App() {
             </thead>
             <tbody>
               {rows.map((row, ri) => (
-                <tr key={ri}>
+                <tr key={ri} className={row.dates.includes(today) ? "is-current-week" : undefined}>
                   {(() => {
                     const weekEvs = row.label ? getEventsForWeek(row.label).filter(e => !e.done) : [];
                     const weekColor = weekEvs.length > 0 ? getVisualColor(weekEvs[0]) : null;
@@ -2081,7 +2189,7 @@ export default function App() {
                       : null;
 
                     return (
-                      <td key={di} className={cls} style={cellStyle}
+                      <td key={di} className={cls} style={cellStyle} data-today={isToday || undefined}
                         onClick={() => { setSelectedDate(date); setSelectedWeek(null); setShowForm(false); setTransferring(null); }}>
                         <div className="cell-content">
                           {urgency > 0 && (
@@ -2243,23 +2351,8 @@ export default function App() {
 
               {showForm && (
                 <div className="add-form">
-                  <select value={form.course} onChange={e => handleSubjectSelect(e.target.value)}>
-                    <option value="">{subjects.length ? T.subjectSelect : T.subjectEmpty}</option>
-                    {subjects.filter(item => item.kind === "course").length > 0 && (
-                      <optgroup label={T.subjectCourse}>
-                        {subjects.filter(item => item.kind === "course").map(item => (
-                          <option key={item.id} value={item.label}>{item.label}</option>
-                        ))}
-                      </optgroup>
-                    )}
-                    {subjects.filter(item => item.kind === "custom").length > 0 && (
-                      <optgroup label={T.subjectCustom}>
-                        {subjects.filter(item => item.kind === "custom").map(item => (
-                          <option key={item.id} value={item.label}>{item.label}</option>
-                        ))}
-                      </optgroup>
-                    )}
-                  </select>
+                  <SubjectPicker subjects={subjects} value={form.course} lang={lang}
+                    onSelect={handleSubjectSelect} onCreate={createSubjectInline} />
                   <select value={form.type} onChange={e => setForm(f => ({ ...f, type: e.target.value }))}>
                     {getTypesForDate(selectedWeek.dates[2]).map(tp => (
                       <option key={tp.id} value={tp.id}>{tp.label}</option>
@@ -2360,23 +2453,8 @@ export default function App() {
 
                   {showForm && (
                     <div className="add-form">
-                      <select value={form.course} onChange={e => handleSubjectSelect(e.target.value)}>
-                        <option value="">{subjects.length ? T.subjectSelect : T.subjectEmpty}</option>
-                        {subjects.filter(item => item.kind === "course").length > 0 && (
-                          <optgroup label={T.subjectCourse}>
-                            {subjects.filter(item => item.kind === "course").map(item => (
-                              <option key={item.id} value={item.label}>{item.label}</option>
-                            ))}
-                          </optgroup>
-                        )}
-                        {subjects.filter(item => item.kind === "custom").length > 0 && (
-                          <optgroup label={T.subjectCustom}>
-                            {subjects.filter(item => item.kind === "custom").map(item => (
-                              <option key={item.id} value={item.label}>{item.label}</option>
-                            ))}
-                          </optgroup>
-                        )}
-                      </select>
+                      <SubjectPicker subjects={subjects} value={form.course} lang={lang}
+                        onSelect={handleSubjectSelect} onCreate={createSubjectInline} />
                       <select value={form.type} onChange={e => {
                         const newType = e.target.value;
                         setForm(f => {
@@ -2403,10 +2481,11 @@ export default function App() {
                         onChange={e => setForm(f => ({ ...f, title: e.target.value }))} />
                       <input placeholder={T.location} value={form.location}
                         onChange={e => setForm(f => ({ ...f, location: e.target.value }))} />
-                      {editingId && (
-                        <input type="date" value={form.date}
+                      <label className="field">
+                        <span className="field-label">{lang === "zh" ? "日期" : "Date"}</span>
+                        <input type="date" value={form.date || selectedDate}
                           onChange={e => setForm(f => ({ ...f, date: e.target.value }))} />
-                      )}
+                      </label>
                       <div className="time-row">
                         <input type="time" value={form.time}
                           onChange={e => setForm(f => ({ ...f, time: e.target.value }))} />
@@ -2533,6 +2612,7 @@ export default function App() {
           {todayTaskCount > 0 && <span className="tab-badge">{todayTaskCount}</span>}
         </button>
       </nav>
+      {toast && <div key={toast.id} className={`toast toast-${toast.kind}`} role="status">{toast.text}</div>}
     </div>
   );
 }

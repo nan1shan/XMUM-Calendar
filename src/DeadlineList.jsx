@@ -30,7 +30,7 @@ const heroCopy = {
     today: "今日任务", week: "7 天内 DDL", done: "本周已完成",
     plan: "安排今天", add: "+ 添加 DDL",
     startTitle: "从这里开始", startText: "三步就能让日历替你记事、到点提醒你。",
-    s1: "添加第一个 DDL", s2: "安排今天要做的事", s3: "同步到手机日历",
+    s1: "添加第一个 DDL", imp: "已经有整理好的清单？批量导入 →", s2: "安排今天要做的事", s3: "同步到手机日历",
   },
   en: {
     greet: h => h < 5 ? "Up late" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening",
@@ -40,7 +40,7 @@ const heroCopy = {
     today: "Today's tasks", week: "Due in 7 days", done: "Done this week",
     plan: "Plan today", add: "+ Add deadline",
     startTitle: "Start here", startText: "Three steps and the calendar keeps track and reminds you on time.",
-    s1: "Add your first deadline", s2: "Plan what to do today", s3: "Sync to your phone calendar",
+    s1: "Add your first deadline", imp: "Already have a list? Import it →", s2: "Plan what to do today", s3: "Sync to your phone calendar",
   },
 };
 
@@ -62,7 +62,7 @@ function Ring({ value, total }) {
   );
 }
 
-export function TodayHero({ today, events, taskCounts, weekLabel, lang, getVisualColor, onAdd, onGoTasks, onOpenSync, isEmpty }) {
+export function TodayHero({ today, events, taskCounts, weekLabel, lang, getVisualColor, onAdd, onGoTasks, onOpenSync, onImport, isEmpty }) {
   const t = heroCopy[lang];
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -80,6 +80,7 @@ export function TodayHero({ today, events, taskCounts, weekLabel, lang, getVisua
           <button type="button" onClick={onGoTasks}><b>2</b>{t.s2}</button>
           <button type="button" onClick={onOpenSync}><b>3</b>{t.s3}</button>
         </div>
+        <button type="button" className="hero-import" onClick={onImport}>{t.imp}</button>
       </section>
     );
   }
