@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { addLocalDays, getDaysUntil } from "./dailyPlannerUtils";
 
 const copy = {
@@ -18,6 +19,116 @@ const copy = {
     midnight: "Due after midnight — finish the night before",
   },
 };
+
+
+const heroCopy = {
+  zh: {
+    greet: h => h < 5 ? "夜深了" : h < 11 ? "早上好" : h < 13 ? "中午好" : h < 18 ? "下午好" : "晚上好",
+    weekday: ["周日", "周一", "周二", "周三", "周四", "周五", "周六"],
+    next: "下一个截止", none: "接下来没有截止事项，放松一下",
+    left: (d, h, m) => d > 0 ? `还有 ${d} 天 ${h} 小时` : h > 0 ? `还剩 ${h} 小时 ${m} 分` : `还剩 ${m} 分钟`,
+    today: "今日任务", week: "7 天内 DDL", done: "本周已完成",
+    plan: "安排今天", add: "+ 添加 DDL",
+    startTitle: "从这里开始", startText: "三步就能让日历替你记事、到点提醒你。",
+    s1: "添加第一个 DDL", s2: "安排今天要做的事", s3: "同步到手机日历",
+  },
+  en: {
+    greet: h => h < 5 ? "Up late" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening",
+    weekday: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+    next: "Next deadline", none: "Nothing due next. Enjoy the breather",
+    left: (d, h, m) => d > 0 ? `${d}d ${h}h left` : h > 0 ? `${h}h ${m}m left` : `${m}m left`,
+    today: "Today's tasks", week: "Due in 7 days", done: "Done this week",
+    plan: "Plan today", add: "+ Add deadline",
+    startTitle: "Start here", startText: "Three steps and the calendar keeps track and reminds you on time.",
+    s1: "Add your first deadline", s2: "Plan what to do today", s3: "Sync to your phone calendar",
+  },
+};
+
+// Deadline moment in Malaysia time (UTC+8), as a timestamp.
+function dueAt(ev) {
+  const [y, m, d] = ev.date.split("-").map(Number);
+  const [hh, mm] = (ev.time || "23:59").split(":").map(Number);
+  return Date.UTC(y, m - 1, d, hh, mm) - 8 * 3600000;
+}
+
+function Ring({ value, total }) {
+  const pct = total ? value / total : 0;
+  const r = 16, c = 2 * Math.PI * r;
+  return (
+    <svg className="ring" viewBox="0 0 40 40" aria-hidden="true">
+      <circle cx="20" cy="20" r={r} className="ring-track" />
+      <circle cx="20" cy="20" r={r} className="ring-value" strokeDasharray={c} strokeDashoffset={c * (1 - pct)} />
+    </svg>
+  );
+}
+
+export function TodayHero({ today, events, taskCounts, weekLabel, lang, getVisualColor, onAdd, onGoTasks, onOpenSync, isEmpty }) {
+  const t = heroCopy[lang];
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+
+  if (isEmpty) {
+    return (
+      <section className="hero hero-start">
+        <h2>{t.startTitle}</h2>
+        <p>{t.startText}</p>
+        <div className="start-steps">
+          <button type="button" onClick={onAdd}><b>1</b>{t.s1}</button>
+          <button type="button" onClick={onGoTasks}><b>2</b>{t.s2}</button>
+          <button type="button" onClick={onOpenSync}><b>3</b>{t.s3}</button>
+        </div>
+      </section>
+    );
+  }
+
+  const d = new Date(`${today}T00:00:00`);
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Asia/Kuala_Lumpur" }).format(now));
+  const dated = events.filter(ev => ev.date && !ev.date.startsWith("WEEK:"));
+  const upcoming = dated.filter(ev => !ev.done && dueAt(ev) >= now).sort((a, b) => dueAt(a) - dueAt(b));
+  const next = upcoming[0];
+  const weekEnd = addLocalDays(today, 6);
+  const weekStart = addLocalDays(today, -6);
+  const dueWeek = dated.filter(ev => !ev.done && ev.date >= today && ev.date <= weekEnd).length;
+  const doneWeek = dated.filter(ev => ev.done && ev.date >= weekStart && ev.date <= weekEnd).length;
+  let left = "";
+  if (next) {
+    const mins = Math.max(0, Math.floor((dueAt(next) - now) / 60000));
+    left = t.left(Math.floor(mins / 1440), Math.floor((mins % 1440) / 60), mins % 60);
+  }
+  const urgent = next && dueAt(next) - now < 24 * 3600000;
+
+  return (
+    <section className="hero">
+      <div className="hero-top">
+        <div>
+          <p className="hero-date">{d.getMonth() + 1}/{d.getDate()} {t.weekday[d.getDay()]}{weekLabel ? ` · ${weekLabel}` : ""}</p>
+          <h2>{t.greet(hour)}</h2>
+        </div>
+        <button type="button" className="hero-plan" onClick={onGoTasks}>{t.plan} →</button>
+      </div>
+      <div className={`hero-next ${urgent ? "is-urgent" : ""}`} style={next ? { "--event-color": getVisualColor(next) } : undefined}>
+        <span className="hero-label">{t.next}</span>
+        {next ? (
+          <>
+            <strong>{next.course ? `${next.course} · ` : ""}{next.title}</strong>
+            <span className="hero-left">{left}</span>
+          </>
+        ) : <strong className="hero-none">{t.none}</strong>}
+      </div>
+      <div className="hero-stats">
+        <div className="hero-stat">
+          <Ring value={taskCounts.completed} total={taskCounts.total} />
+          <div><strong>{taskCounts.completed}/{taskCounts.total}</strong><span>{t.today}</span></div>
+        </div>
+        <div className="hero-stat"><div><strong>{dueWeek}</strong><span>{t.week}</span></div></div>
+        <div className="hero-stat"><div><strong>{doneWeek}</strong><span>{t.done}</span></div></div>
+      </div>
+    </section>
+  );
+}
 
 function isMidnight(time) { return !!time && time >= "00:00" && time <= "05:59"; }
 
@@ -57,7 +168,7 @@ function EventRow({ ev, today, t, getTypeInfo, getVisualColor, onToggleDone, onO
 
 export default function DeadlineList({
   today, days, events, weekPending, holidays, lang, getTypeInfo, getVisualColor,
-  onToggleDone, onOpenDate, onOpenWeek, onMore,
+  onToggleDone, onOpenDate, onOpenWeek, onMore, hero,
 }) {
   const t = copy[lang];
   const end = addLocalDays(today, days - 1);
@@ -77,6 +188,7 @@ export default function DeadlineList({
 
   return (
     <div className="ddl-list">
+      {hero}
       <div className="ddl-summary">
         <span>{t.range(days)}</span>
         <strong>{inRange.filter(ev => !ev.done).length}</strong>
