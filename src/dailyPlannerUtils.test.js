@@ -64,3 +64,44 @@ test("monthly planner reminders disappear after three elapsed calendar days with
   assert.equal(shouldShowPlannerReminder("2026-10-16", "2026-10-19"), false);
   assert.equal(shouldShowPlannerReminder("2026-10-16", "2026-10-19", 4), true);
 });
+
+import { formatTaskTime, getPeriodForTime, sortDayTasks, getCarryOverTasks, getDaysUntil } from "./dailyPlannerUtils.js";
+
+test("task times are trimmed to HH:MM and mapped to a period", () => {
+  assert.equal(formatTaskTime("09:30:00"), "09:30");
+  assert.equal(formatTaskTime(null), "");
+  assert.equal(getPeriodForTime("11:59"), "morning");
+  assert.equal(getPeriodForTime("12:00:00"), "afternoon");
+  assert.equal(getPeriodForTime("19:00"), "evening");
+  assert.equal(getPeriodForTime(""), null);
+});
+
+test("day tasks sort by period, then start time, then manual order", () => {
+  const tasks = [
+    { id: "any", period: "anytime", sort_order: 0 },
+    { id: "pm-late", period: "afternoon", start_time: "16:00:00", sort_order: 0 },
+    { id: "pm-none", period: "afternoon", sort_order: 0 },
+    { id: "pm-early", period: "afternoon", start_time: "13:00:00", sort_order: 5 },
+    { id: "eve", period: "evening", sort_order: 0 },
+    { id: "am", period: "morning", sort_order: 1 },
+  ];
+  assert.deepEqual(sortDayTasks(tasks).map(t => t.id), ["am", "pm-early", "pm-late", "pm-none", "eve", "any"]);
+});
+
+test("carry-over keeps only recent undone dated tasks before today", () => {
+  const tasks = [
+    { id: "old", task_date: "2026-11-01", is_completed: false },
+    { id: "y", task_date: "2026-12-04", is_completed: false },
+    { id: "done", task_date: "2026-12-03", is_completed: true },
+    { id: "today", task_date: "2026-12-05", is_completed: false },
+    { id: "pool", task_date: null, is_completed: false },
+    { id: "w", task_date: "2026-11-28", is_completed: false },
+  ];
+  assert.deepEqual(getCarryOverTasks(tasks, "2026-12-05").map(t => t.id), ["w", "y"]);
+});
+
+test("days until counts calendar days", () => {
+  assert.equal(getDaysUntil("2026-12-05", "2026-12-05"), 0);
+  assert.equal(getDaysUntil("2027-01-01", "2026-12-31"), 1);
+  assert.equal(getDaysUntil("2026-12-01", "2026-12-05"), -4);
+});

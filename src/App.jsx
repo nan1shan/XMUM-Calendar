@@ -2,9 +2,12 @@ import { useState, useEffect } from "react";
 import "./App.css";
 import { supabase } from "./supabase";
 import TimetableViewer from "./TimetableViewer";
-import RollingOverview, { PlannerSections } from "./DailyPlanner";
+import TasksPage from "./TasksPage";
+import DeadlineList from "./DeadlineList";
+import CalendarSync from "./CalendarSync";
+import "./shell.css";
 import { createDailyPlannerTask, deleteDailyPlannerTask, fetchDailyPlannerTasks, updateDailyPlannerTask, updateDailyPlannerTaskOrder } from "./dailyPlannerApi";
-import { getAlignedWeekDates, getAlignedWeekRowCount, getDateInTimeZone, getLocalDate, shouldShowPlannerReminder } from "./dailyPlannerUtils";
+import { formatTaskTime, getAlignedWeekDates, getAlignedWeekRowCount, getDateInTimeZone, getLocalDate, shouldShowPlannerReminder, sortDayTasks } from "./dailyPlannerUtils";
 
 console.log("XMUM build: dual-synced-todo-20260515-v10");
 
@@ -482,18 +485,6 @@ function getTodayMalaysia() {
   return getDateInTimeZone();
 }
 
-function addTodoDays(dateStr, days) {
-  const [year, month, day] = dateStr.split("-").map(Number);
-  const date = new Date(year, month - 1, day);
-  date.setDate(date.getDate() + days);
-
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-
-  return `${y}-${m}-${d}`;
-}
-
 function isMidnight(t) { return t >= "00:00" && t <= "05:59"; }
 
 function getCacheKey(userId, semId) {
@@ -510,128 +501,6 @@ function saveCache(userId, semId, data) {
     localStorage.setItem(getCacheKey(userId, semId), JSON.stringify(data));
     localStorage.setItem(`${getCacheKey(userId, semId)}_ts`, Date.now().toString());
   } catch { /* Cache storage is best effort. */ }
-}
-
-const TODO_POOL_CLEAR_HOURS = 12;
-const PLANNED_TODO_CLEANUP_HOUR = 4;
-
-function normalizeTodos(rawTodos) {
-  return (rawTodos || [])
-    .filter(item => item && item.id && item.text)
-    .map(item => ({
-      id: item.id,
-      mode: item.mode === "pool" ? "pool" : "planned",
-      todo_date: item.todo_date || null,
-      text: item.text,
-      done: !!item.done,
-      completed_at: item.completed_at || null,
-      created_at: item.created_at || null,
-    }));
-}
-
-function getPlannedCleanupCutoffDate(todayStr) {
-  const now = new Date();
-  return now.getHours() >= PLANNED_TODO_CLEANUP_HOUR
-    ? todayStr
-    : addTodoDays(todayStr, -1);
-}
-
-async function fetchPlannedTodos(userId, dateStr) {
-  const { data, error } = await supabase
-    .from("todos")
-    .select("id,mode,todo_date,text,done,completed_at,created_at")
-    .eq("user_id", userId)
-    .eq("mode", "planned")
-    .eq("todo_date", dateStr)
-    .order("created_at", { ascending: true });
-
-  if (error) {
-    console.error("Failed to fetch planned todos:", error);
-    return [];
-  }
-
-  return normalizeTodos(data || []);
-}
-
-async function fetchPoolTodos(userId) {
-  const { data, error } = await supabase
-    .from("todos")
-    .select("id,mode,todo_date,text,done,completed_at,created_at")
-    .eq("user_id", userId)
-    .eq("mode", "pool")
-    .order("done", { ascending: true })
-    .order("created_at", { ascending: true });
-
-  if (error) {
-    console.error("Failed to fetch pool todos:", error);
-    return [];
-  }
-
-  return normalizeTodos(data || []);
-}
-
-async function fetchDuePlannedTodos(userId, todayStr) {
-  const { data, error } = await supabase
-    .from("todos")
-    .select("id,mode,todo_date,text,done,completed_at,created_at")
-    .eq("user_id", userId)
-    .eq("mode", "planned")
-    .eq("done", false)
-    .lte("todo_date", todayStr)
-    .order("todo_date", { ascending: true })
-    .order("created_at", { ascending: true });
-
-  if (error) {
-    console.error("Failed to fetch due planned todos:", error);
-    return [];
-  }
-
-  return normalizeTodos(data || []);
-}
-
-async function fetchPendingPoolTodos(userId) {
-  const { data, error } = await supabase
-    .from("todos")
-    .select("id,mode,todo_date,text,done,completed_at,created_at")
-    .eq("user_id", userId)
-    .eq("mode", "pool")
-    .eq("done", false)
-    .order("created_at", { ascending: true });
-
-  if (error) {
-    console.error("Failed to fetch pending pool todos:", error);
-    return [];
-  }
-
-  return normalizeTodos(data || []);
-}
-
-async function cleanupTodos(userId, todayStr) {
-  const plannedCutoff = getPlannedCleanupCutoffDate(todayStr);
-  const completedCutoff = new Date(Date.now() - TODO_POOL_CLEAR_HOURS * 60 * 60 * 1000).toISOString();
-
-  const { error: plannedError } = await supabase
-    .from("todos")
-    .delete()
-    .eq("user_id", userId)
-    .eq("mode", "planned")
-    .lt("todo_date", plannedCutoff);
-
-  if (plannedError) {
-    console.error("Failed to clean expired planned todos:", plannedError);
-  }
-
-  const { error: poolError } = await supabase
-    .from("todos")
-    .delete()
-    .eq("user_id", userId)
-    .eq("mode", "pool")
-    .eq("done", true)
-    .lt("completed_at", completedCutoff);
-
-  if (poolError) {
-    console.error("Failed to clean completed pool todos:", poolError);
-  }
 }
 
 /**
@@ -714,34 +583,32 @@ export default function App() {
   const [showTimetable, setShowTimetable] = useState(false);
   const [calendarYear, setCalendarYear] = useState("2026");
   const [inboxItems, setInboxItems] = useState([]);
-  const [showTodo, setShowTodo] = useState(false);
-  const [todoMode, setTodoMode] = useState("planned");
-  const [todoDate, setTodoDate] = useState(today);
-  const [plannedTodos, setPlannedTodos] = useState([]);
-  const [poolTodos, setPoolTodos] = useState([]);
-  const [duePlannedTodos, setDuePlannedTodos] = useState([]);
-  const [pendingPoolTodos, setPendingPoolTodos] = useState([]);
-  const [todoText, setTodoText] = useState("");
   const [plannerTasks, setPlannerTasks] = useState([]);
   const [plannerLoadedUserId, setPlannerLoadedUserId] = useState(null);
   const [plannerError, setPlannerError] = useState("");
-  const [showRollingOverview, setShowRollingOverview] = useState(false);
-  const [rollingStartDate, setRollingStartDate] = useState(getTodayMalaysia);
-  const [rollingEvents, setRollingEvents] = useState([]);
+  const [page, setPage] = useState(() => localStorage.getItem("xmum_page") === "tasks" ? "tasks" : "ddl");
+  const [ddlView, setDdlView] = useState(() => {
+    const saved = localStorage.getItem("xmum_ddlView");
+    if (saved === "list" || saved === "grid") return saved;
+    return window.matchMedia?.("(max-width: 900px)").matches ? "list" : "grid";
+  });
+  const [listDays, setListDays] = useState(14);
+  const [rangeEvents, setRangeEvents] = useState([]);
+  const [tasksDate, setTasksDate] = useState(null);
+  const [showSettings, setShowSettings] = useState(false);
 
   const T = LANG[lang];
-  const todoToday = today;
-  const todoTomorrow = addTodoDays(todoToday, 1);
-  const todoDayAfter = addTodoDays(todoToday, 2);
-  const activeTodos = todoMode === "planned" ? plannedTodos : poolTodos;
-  const activePendingTodoCount = activeTodos.filter(item => !item.done).length;
-  const todoBadgeCount = duePlannedTodos.filter(item => !item.done).length + pendingPoolTodos.filter(item => !item.done).length;
   const plannerLoading = Boolean(user && plannerLoadedUserId !== user.id);
-  const rollingEndDate = addDays(rollingStartDate, 6);
-  const overviewEvents = [...events, ...rollingEvents]
-    .filter(event => event.date >= rollingStartDate && event.date <= rollingEndDate)
-    .filter((event, index, all) => all.findIndex(item => item.id === event.id) === index);
-  const plannerCountsByDate = plannerTasks.reduce((counts, task) => {
+  const rangeStartDate = addDays(today, -60);
+  const rangeEndDate = addDays(today, listDays - 1);
+  // Semester events win over range rows with the same id (they are the ones being edited).
+  const allEvents = (() => {
+    const ids = new Set(events.map(event => event.id));
+    return [...events, ...rangeEvents.filter(event => !ids.has(event.id))];
+  })();
+  const todayTaskCount = plannerTasks.filter(task => task.task_date === today && !task.is_completed).length;
+  const pendingInboxCount = inboxItems.filter(i => i.status === "pending").length;
+  const plannerCountsByDate = plannerTasks.filter(task => task.task_date).reduce((counts, task) => {
     const count = counts[task.task_date] || (counts[task.task_date] = { completed: 0, total: 0 });
     count.total += 1;
     if (task.is_completed) count.completed += 1;
@@ -761,6 +628,8 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem("xmum_semId", semId);
   }, [semId]);
+  useEffect(() => { localStorage.setItem("xmum_page", page); }, [page]);
+  useEffect(() => { localStorage.setItem("xmum_ddlView", ddlView); }, [ddlView]);
   useEffect(() => { localStorage.setItem("xmum_startDay", startDay); }, [startDay]);
   useEffect(() => { localStorage.setItem("xmum_dateStyle", dateStyle); }, [dateStyle]);
   useEffect(() => { localStorage.setItem("xmum_lang", lang); }, [lang]);
@@ -803,27 +672,23 @@ export default function App() {
 
   useEffect(() => {
     let cancelled = false;
-    if (!user || !showRollingOverview) return () => { cancelled = true; };
+    if (!user) return () => { cancelled = true; };
+    // Upcoming deadlines (plus the last 60 days for overdue items), independent of the selected semester.
     supabase.from("events")
       .select("id,date,type,course,title,location,time,done")
       .eq("user_id", user.id)
-      .gte("date", rollingStartDate)
-      .lte("date", rollingEndDate)
+      .gte("date", rangeStartDate)
+      .lte("date", rangeEndDate)
       .then(({ data, error }) => {
         if (cancelled) return;
         if (error) {
-          console.error("Failed to fetch events for rolling overview:", error);
+          console.error("Failed to fetch upcoming events:", error);
           return;
         }
-        const rangeRows = data || [];
-        setRollingEvents(rangeRows);
-        setEvents(current => {
-          const currentIds = new Set(current.map(event => event.id));
-          return [...current, ...rangeRows.filter(event => !currentIds.has(event.id))];
-        });
+        setRangeEvents(data || []);
       });
     return () => { cancelled = true; };
-  }, [user, showRollingOverview, rollingStartDate, rollingEndDate]);
+  }, [user, rangeStartDate, rangeEndDate]);
 
   useEffect(() => {
     if (!user) return;
@@ -851,189 +716,12 @@ export default function App() {
       });
   }, [user, semId]);
 
-  async function refreshTodoSummary(activeDate = todoDate) {
-    if (!user) {
-      setPlannedTodos([]);
-      setPoolTodos([]);
-      setDuePlannedTodos([]);
-      setPendingPoolTodos([]);
-      return;
-    }
-
-    const [selectedPlanned, poolItems, duePlanned, pendingPool] = await Promise.all([
-      fetchPlannedTodos(user.id, activeDate),
-      fetchPoolTodos(user.id),
-      fetchDuePlannedTodos(user.id, todoToday),
-      fetchPendingPoolTodos(user.id),
-    ]);
-
-    setPlannedTodos(selectedPlanned);
-    setPoolTodos(poolItems);
-    setDuePlannedTodos(duePlanned);
-    setPendingPoolTodos(pendingPool);
-  }
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadTodos() {
-      if (!user) {
-        setPlannedTodos([]);
-        setPoolTodos([]);
-        setDuePlannedTodos([]);
-        setPendingPoolTodos([]);
-        return;
-      }
-
-      await cleanupTodos(user.id, todoToday);
-
-      const [selectedPlanned, poolItems, duePlanned, pendingPool] = await Promise.all([
-        fetchPlannedTodos(user.id, todoDate),
-        fetchPoolTodos(user.id),
-        fetchDuePlannedTodos(user.id, todoToday),
-        fetchPendingPoolTodos(user.id),
-      ]);
-
-      if (cancelled) return;
-
-      setPlannedTodos(selectedPlanned);
-      setPoolTodos(poolItems);
-      setDuePlannedTodos(duePlanned);
-      setPendingPoolTodos(pendingPool);
-    }
-
-    loadTodos();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [user, todoDate, todoToday]);
-
-  async function addTodo() {
-    const text = todoText.trim();
-
-    if (!text || !user) return;
-
-    const mode = todoMode === "pool" ? "pool" : "planned";
-
-    const { data, error } = await supabase
-      .from("todos")
-      .insert({
-        user_id: user.id,
-        mode,
-        todo_date: mode === "planned" ? todoDate : null,
-        text,
-        done: false,
-      })
-      .select("id,mode,todo_date,text,done,completed_at,created_at")
-      .single();
-
-    if (error) {
-      console.error("Failed to add todo:", error);
-      return;
-    }
-
-    const inserted = normalizeTodos([data])[0];
-
-    if (mode === "planned") {
-      setPlannedTodos(prev => [...prev, inserted]);
-    } else {
-      setPoolTodos(prev => [...prev, inserted]);
-    }
-
-    setTodoText("");
-    refreshTodoSummary(todoDate);
-  }
-
-  async function toggleTodo(id) {
-    if (!user) return;
-
-    const target = [...plannedTodos, ...poolTodos].find(item => item.id === id);
-    if (!target) return;
-
-    const nextDone = !target.done;
-
-    const { data, error } = await supabase
-      .from("todos")
-      .update({
-        done: nextDone,
-        completed_at: nextDone ? new Date().toISOString() : null,
-      })
-      .eq("id", id)
-      .select("id,mode,todo_date,text,done,completed_at,created_at")
-      .single();
-
-    if (error) {
-      console.error("Failed to update todo:", error);
-      return;
-    }
-
-    const updated = normalizeTodos([data])[0];
-
-    if (updated.mode === "planned") {
-      setPlannedTodos(prev => prev.map(item => item.id === id ? updated : item));
-    } else {
-      setPoolTodos(prev => prev.map(item => item.id === id ? updated : item));
-    }
-
-    refreshTodoSummary(todoDate);
-  }
-
-  async function deleteTodo(id) {
-    if (!user) return;
-
-    const { error } = await supabase
-      .from("todos")
-      .delete()
-      .eq("id", id);
-
-    if (error) {
-      console.error("Failed to delete todo:", error);
-      return;
-    }
-
-    setPlannedTodos(prev => prev.filter(item => item.id !== id));
-    setPoolTodos(prev => prev.filter(item => item.id !== id));
-    refreshTodoSummary(todoDate);
-  }
-
-  async function clearDoneTodos() {
-    if (!user) return;
-
-    let query = supabase
-      .from("todos")
-      .delete()
-      .eq("user_id", user.id)
-      .eq("done", true);
-
-    if (todoMode === "planned") {
-      query = query.eq("mode", "planned").eq("todo_date", todoDate);
-    } else {
-      query = query.eq("mode", "pool");
-    }
-
-    const { error } = await query;
-
-    if (error) {
-      console.error("Failed to clear completed todos:", error);
-      return;
-    }
-
-    if (todoMode === "planned") {
-      setPlannedTodos(prev => prev.filter(item => !item.done));
-    } else {
-      setPoolTodos(prev => prev.filter(item => !item.done));
-    }
-
-    refreshTodoSummary(todoDate);
-  }
-
   function setPlannerOperationError(error) {
     console.error("Daily planner operation failed:", error);
     setPlannerError(error?.message || "Planner update failed");
   }
 
-  async function createPlannerTask({ task_date, period, title }) {
+  async function createPlannerTask({ task_date, period, title, start_time = null, event_id = null }) {
     if (!user || !title?.trim()) return false;
     setPlannerError("");
     const sectionTasks = plannerTasks.filter(task => task.task_date === task_date && task.period === period);
@@ -1041,6 +729,8 @@ export default function App() {
       task_date,
       period,
       title: title.trim(),
+      start_time,
+      event_id,
       is_completed: false,
       sort_order: sectionTasks.reduce((max, task) => Math.max(max, task.sort_order ?? -1), -1) + 1,
     });
@@ -1071,34 +761,27 @@ export default function App() {
     return true;
   }
 
-  async function movePlannerTask(task, taskDate, period) {
-    const destination = plannerTasks.filter(item => item.id !== task.id && item.task_date === taskDate && item.period === period);
-    const sort_order = destination.reduce((max, item) => Math.max(max, item.sort_order ?? -1), -1) + 1;
-    return updatePlannerTask(task, { task_date: taskDate, period, sort_order });
-  }
-
-  async function reorderPlannerTasks(sectionTasks, index, direction) {
+  // `ordered` is one section in display order; moves the task at `index` by `direction` and renumbers the section.
+  async function reorderPlannerTasks(ordered, index, direction) {
     if (!user) return;
-    const adjacentIndex = index + direction;
-    if (adjacentIndex < 0 || adjacentIndex >= sectionTasks.length) return;
-    const currentTask = sectionTasks[index];
-    const adjacentTask = sectionTasks[adjacentIndex];
+    const target = index + direction;
+    if (target < 0 || target >= ordered.length) return;
+    const next = [...ordered];
+    [next[index], next[target]] = [next[target], next[index]];
+    const updates = next
+      .map((task, position) => ({ id: task.id, sort_order: position }))
+      .filter(update => ordered.find(task => task.id === update.id).sort_order !== update.sort_order);
+    if (!updates.length) return;
     setPlannerError("");
-    const { error } = await updateDailyPlannerTaskOrder(user.id, [
-      { id: currentTask.id, sort_order: adjacentTask.sort_order },
-      { id: adjacentTask.id, sort_order: currentTask.sort_order },
-    ]);
+    const { error } = await updateDailyPlannerTaskOrder(user.id, updates);
     if (error) {
       setPlannerOperationError(error);
       const { data } = await fetchDailyPlannerTasks(user.id);
       if (data) setPlannerTasks(data);
       return;
     }
-    setPlannerTasks(current => current.map(task => {
-      if (task.id === currentTask.id) return { ...task, sort_order: adjacentTask.sort_order };
-      if (task.id === adjacentTask.id) return { ...task, sort_order: currentTask.sort_order };
-      return task;
-    }));
+    const orderById = new Map(updates.map(update => [update.id, update.sort_order]));
+    setPlannerTasks(current => current.map(task => orderById.has(task.id) ? { ...task, sort_order: orderById.get(task.id) } : task));
   }
 
 
@@ -1181,6 +864,7 @@ export default function App() {
       updated = events.map(e =>
         e.id === editingId ? { ...e, ...cleanForm } : e
       );
+      setRangeEvents(current => current.map(e => e.id === editingId ? { ...e, ...cleanForm } : e));
 
       setEditingId(null);
     } else {
@@ -1203,6 +887,7 @@ export default function App() {
       }
 
       updated = data ? [...events, data] : events;
+      if (data) setRangeEvents(current => [...current, data]);
     }
 
     updateEventsAndCache(updated);
@@ -1224,6 +909,7 @@ export default function App() {
     const updated = events.map(e =>
       e.id === id ? { ...e, done: !currentDone } : e
     );
+    setRangeEvents(current => current.map(e => e.id === id ? { ...e, done: !currentDone } : e));
 
     updateEventsAndCache(updated);
   }
@@ -1240,6 +926,7 @@ export default function App() {
     }
 
     const updated = events.filter(e => e.id !== id);
+    setRangeEvents(current => current.filter(e => e.id !== id));
     updateEventsAndCache(updated);
   }
 
@@ -1605,6 +1292,44 @@ export default function App() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, today]);
 
+  // Week-level (date TBD) items for weeks that overlap the list range.
+  const weekPending = rows
+    .filter(row => row.label && row.weekIndex !== null)
+    .filter(row => {
+      const dates = getWeekDates(row.weekIndex);
+      return dates[6] >= today && dates[0] <= rangeEndDate;
+    })
+    .map(row => ({ label: row.label, events: getEventsForWeek(row.label).filter(ev => !ev.done) }))
+    .filter(group => group.events.length > 0);
+
+  function openDate(date) {
+    const rows_ = rangeEvents.filter(event => event.date === date);
+    setEvents(current => {
+      const ids = new Set(current.map(event => event.id));
+      return [...current, ...rows_.filter(event => !ids.has(event.id))];
+    });
+    setSelectedDate(date);
+    setSelectedWeek(null);
+    setShowForm(false);
+    setTransferring(null);
+  }
+
+  function openWeek(label) {
+    const row = rows.find(item => item.label === label);
+    if (!row) return;
+    setSelectedWeek({ ...row, dates: getWeekDates(row.weekIndex) });
+    setSelectedDate(null);
+    setShowForm(false);
+    setTransferring(null);
+  }
+
+  function openAddForToday() {
+    openDate(today);
+    setEditingId(null);
+    setForm({ type: "asm", course: "", title: "", location: "", time: "23:59" });
+    setShowForm(true);
+  }
+
   const selEvents = selectedDate ? getEventsForDate(selectedDate) : [];
   const isHoliday = selectedDate ? sem.holidays.includes(selectedDate) : false;
   const panelOpen = !!selectedDate;
@@ -1747,214 +1472,85 @@ export default function App() {
 
   return (
     <div className="app">
-      {/* TOP BAR */}
-      <div className="topbar">
-        <div className="topbar-title">
+      {/* HEADER */}
+      <header className="app-header">
+        <div className="app-brand">
           <span className="logo">📅</span>
-          <span>{T.title}</span>
+          <div>
+            <strong>{lang === "zh" ? "XMUM 日历" : "XMUM Calendar"}</strong>
+            <small>{sem.label}</small>
+          </div>
         </div>
-        <div className="topbar-controls">
-          <select value={semId} onChange={e => { setEvents([]); setSemId(e.target.value); }}>
-            {SEMESTERS.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
-          </select>
-          <select value={startDay} onChange={e => setStartDay(e.target.value)}>
-            <option value="Mon">{T.startMon}</option>
-            <option value="Sun">{T.startSun}</option>
-          </select>
-          <select value={dateStyle} onChange={e => setDateStyle(e.target.value)}>
-            <option value="Apr10">Apr10</option>
-            <option value="10/04">10/04</option>
-            <option value="04/10">04/10</option>
-            <option value="10 Apr">10 Apr</option>
-            <option value="M月D日">M月D日</option>
-          </select>
-          <button onClick={() => setLang(l => l === "zh" ? "en" : "zh")}
-            style={{background:"none",border:"1px solid var(--border)",borderRadius:"6px",padding:"6px 12px",fontSize:"13px",cursor:"pointer",color:"var(--text-muted)",fontWeight:600}}>
-            {lang === "zh" ? "EN" : "中"}
+        <nav className="app-tabs app-tabs-top" aria-label={lang === "zh" ? "页面" : "Pages"}>
+          <button className={page === "ddl" ? "is-active" : ""} onClick={() => setPage("ddl")}>
+            {lang === "zh" ? "DDL 总览" : "Deadlines"}
           </button>
-          <button onClick={() => setShowTodo(s => !s)}
-            style={{background:"none",border:"1px solid var(--border)",borderRadius:"6px",padding:"6px 12px",fontSize:"13px",cursor:"pointer",color:"var(--text-muted)",position:"relative"}}>
-            {T.todo}
-            {todoBadgeCount > 0 && (
-              <span style={{position:"absolute",top:"-6px",right:"-6px",minWidth:"16px",height:"16px",padding:"0 4px",borderRadius:"999px",background:"#2563eb",color:"white",fontSize:"10px",fontWeight:900,lineHeight:"16px"}}>
-                {todoBadgeCount}
-              </span>
-            )}
+          <button className={page === "tasks" ? "is-active" : ""} onClick={() => setPage("tasks")}>
+            {lang === "zh" ? "每日任务" : "Daily tasks"}
+            {todayTaskCount > 0 && <span className="tab-badge">{todayTaskCount}</span>}
           </button>
-          <button onClick={() => setShowInbox(s => !s)}
-            style={{background:"none",border:"1px solid var(--border)",borderRadius:"6px",padding:"6px 12px",fontSize:"13px",cursor:"pointer",color:"var(--text-muted)",position:"relative"}}>
-            {T.inbox}
-            {inboxItems.filter(i => i.status === "pending").length > 0 && (
-              <span style={{position:"absolute",top:"-4px",right:"-4px",width:"8px",height:"8px",borderRadius:"50%",background:"#ef4444"}} />
-            )}
-          </button>
-          <button onClick={() => setShowSubjects(s => !s)}
-            style={{background:"none",border:"1px solid var(--border)",borderRadius:"6px",padding:"6px 12px",fontSize:"13px",cursor:"pointer",color:"var(--text-muted)"}}>
-            {T.subjects}
-          </button>
-          <button onClick={() => { setShowShare(s => !s); setShareStatus(""); }}
-            style={{background:"none",border:"1px solid var(--border)",borderRadius:"6px",padding:"6px 12px",fontSize:"13px",cursor:"pointer",color:"var(--text-muted)"}}>
-            {T.share}
-          </button>
-          <a href="https://github.com/nan1shan/XMUM-Calendar#readme" target="_blank" rel="noreferrer"
-            style={{background:"none",border:"1px solid var(--border)",borderRadius:"6px",padding:"6px 12px",
-              fontSize:"13px",cursor:"pointer",color:"var(--text-muted)",textDecoration:"none",display:"inline-flex",alignItems:"center",gap:"4px"}}>
-            {lang === "zh" ? "📖 使用说明" : "📖 Help"}
-          </a>
-          <button onClick={() => supabase.auth.signOut()}
-            style={{background:"none",border:"1px solid var(--border)",borderRadius:"6px",padding:"6px 12px",fontSize:"13px",cursor:"pointer",color:"var(--text-muted)"}}>
-            {T.signOut}
+        </nav>
+        <div className="app-header-actions">
+          {page === "ddl" && (
+            <button className="btn btn-primary" onClick={openAddForToday}>{lang === "zh" ? "+ 添加" : "+ Add"}</button>
+          )}
+          <button className="btn btn-icon" aria-label={lang === "zh" ? "设置" : "Settings"} onClick={() => setShowSettings(true)}>
+            ⚙{pendingInboxCount > 0 && <span className="dot" />}
           </button>
         </div>
-      </div>
+      </header>
 
-      {/* LEGEND */}
-      <div className="legend">
-        {EVENT_TYPES.map(tp => (
-          <span key={tp.id} className="legend-item">
-            <span className="legend-dot" style={{ background: tp.color }} />{tp.label}
-          </span>
-        ))}
-        <span className="legend-item">
-          <span className="legend-dot" style={{ background:"#d97706" }} />
-          <span style={{ color:"#d97706", fontWeight:600 }}>{T.holidayLegend}</span>
-        </span>
-        {/* Countdown warning legend items */}
-        <span className="legend-item">
-          <span className="legend-dot" style={{ background: "#f97316" }} />
-          <span style={{ color: "#f97316", fontWeight: 600 }}>{T.countdown1d}</span>
-        </span>
-        <span className="legend-item">
-          <span className="legend-dot" style={{ background: "#22c55e" }} />
-          <span style={{ color: "#22c55e", fontWeight: 600 }}>{T.countdown3d}</span>
-        </span>
-        <span className="legend-item rolling-entry">
-          <button onClick={() => { setRollingStartDate(today); setShowRollingOverview(true); }}>
-            {lang === "zh" ? "未来7天" : "Upcoming 7 Days"}
-          </button>
-        </span>
-        <span className="legend-item legend-calendar-btn">
-          <button onClick={() => setShowCalendar(true)}>
-            {lang === "zh" ? "📅 校历" : "📅 Academic Calendar"}
-          </button>
-        </span>
-        <span className="legend-item legend-timetable-btn">
-          <button onClick={() => setShowTimetable(true)}>
-            {lang === "zh" ? "▦ 课程表" : "▦ Timetable"}
-          </button>
-        </span>
-      </div>
-
-      {showTodo && (
-        <div className="share-overlay" onClick={e => { if (e.target === e.currentTarget) setShowTodo(false); }}>
-          <div className="share-modal todo-modal">
-            <div className="todo-modal-header">
-              <div>
-                <div className="todo-title">{T.todoTitle}</div>
-                <div className="todo-subtitle">
-                  {todoMode === "planned"
-                    ? `${formatDate(todoDate, dateStyle)} · ${T.todoPending(activePendingTodoCount)} · ${T.todoBadgeCount(todoBadgeCount)}`
-                    : `${T.todoPoolTab} · ${T.todoPending(activePendingTodoCount)} · ${T.todoBadgeCount(todoBadgeCount)}`}
-                </div>
-              </div>
-              <button className="todo-modal-close" onClick={() => setShowTodo(false)}>×</button>
+      {showSettings && (
+        <div className="share-overlay" onClick={e => { if (e.target === e.currentTarget) setShowSettings(false); }}>
+          <div className="share-modal settings-modal">
+            <div className="settings-head">
+              <strong>{lang === "zh" ? "设置" : "Settings"}</strong>
+              <button className="btn btn-icon" onClick={() => setShowSettings(false)} aria-label={T.cancel}>×</button>
             </div>
-
-            <div className="todo-mode-row">
-              <button
-                className={todoMode === "planned" ? "todo-mode-btn active" : "todo-mode-btn"}
-                onClick={() => setTodoMode("planned")}
-              >
-                {T.todoPlannedTab}
+            <label className="settings-field">
+              <span>{lang === "zh" ? "学期" : "Semester"}</span>
+              <select value={semId} onChange={e => { setEvents([]); setSemId(e.target.value); }}>
+                {SEMESTERS.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
+              </select>
+            </label>
+            <label className="settings-field">
+              <span>{lang === "zh" ? "每周开始" : "Week starts"}</span>
+              <select value={startDay} onChange={e => setStartDay(e.target.value)}>
+                <option value="Mon">{T.startMon}</option>
+                <option value="Sun">{T.startSun}</option>
+              </select>
+            </label>
+            <label className="settings-field">
+              <span>{lang === "zh" ? "日期格式" : "Date style"}</span>
+              <select value={dateStyle} onChange={e => setDateStyle(e.target.value)}>
+                <option value="Apr10">Apr10</option>
+                <option value="10/04">10/04</option>
+                <option value="04/10">04/10</option>
+                <option value="10 Apr">10 Apr</option>
+                <option value="M月D日">M月D日</option>
+              </select>
+            </label>
+            <label className="settings-field">
+              <span>{lang === "zh" ? "语言" : "Language"}</span>
+              <select value={lang} onChange={e => setLang(e.target.value)}>
+                <option value="zh">中文</option>
+                <option value="en">English</option>
+              </select>
+            </label>
+            <div className="settings-grid">
+              <button className="btn" onClick={() => { setShowSettings(false); setShowSubjects(true); }}>{T.subjects}</button>
+              <button className="btn" onClick={() => { setShowSettings(false); setShowCalendar(true); }}>{lang === "zh" ? "校历" : "Academic calendar"}</button>
+              <button className="btn" onClick={() => { setShowSettings(false); setShowTimetable(true); }}>{lang === "zh" ? "课程表" : "Timetable"}</button>
+              <button className="btn" onClick={() => { setShowSettings(false); setShowShare(true); setShareStatus(""); }}>{T.share}</button>
+              <button className="btn" onClick={() => { setShowSettings(false); setShowInbox(true); }}>
+                {T.inbox}{pendingInboxCount > 0 && <span className="tab-badge">{pendingInboxCount}</span>}
               </button>
-              <button
-                className={todoMode === "pool" ? "todo-mode-btn active" : "todo-mode-btn"}
-                onClick={() => setTodoMode("pool")}
-              >
-                {T.todoPoolTab}
-              </button>
+              <a className="btn" href="https://github.com/nan1shan/XMUM-Calendar#readme" target="_blank" rel="noreferrer">
+                {lang === "zh" ? "使用说明" : "Help"}
+              </a>
             </div>
-
-            <div className="todo-hint">
-              {todoMode === "planned" ? T.todoPlannedHint : T.todoPoolHint}
-            </div>
-
-            {todoMode === "planned" && (
-              <>
-                <div className="todo-date-row">
-                  <button
-                    className={todoDate === todoToday ? "todo-date-btn active" : "todo-date-btn"}
-                    onClick={() => setTodoDate(todoToday)}
-                  >
-                    {T.todoToday}
-                  </button>
-                  <button
-                    className={todoDate === todoTomorrow ? "todo-date-btn active" : "todo-date-btn"}
-                    onClick={() => setTodoDate(todoTomorrow)}
-                  >
-                    {T.todoTomorrow}
-                  </button>
-                  <button
-                    className={todoDate === todoDayAfter ? "todo-date-btn active" : "todo-date-btn"}
-                    onClick={() => setTodoDate(todoDayAfter)}
-                  >
-                    {T.todoDayAfter}
-                  </button>
-                </div>
-
-                <div className="todo-selected-date">
-                  {T.todoSelectedDate}: {formatDate(todoDate, dateStyle)}
-                </div>
-              </>
-            )}
-
-            <div className="todo-input-row">
-              <input
-                value={todoText}
-                placeholder={todoMode === "planned" ? T.todoPlannedPlaceholder : T.todoPoolPlaceholder}
-                onChange={e => setTodoText(e.target.value)}
-                onKeyDown={e => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    addTodo();
-                  }
-                }}
-              />
-              <button onClick={addTodo}>{T.todoAdd}</button>
-            </div>
-
-            <div className="todo-list">
-              {activeTodos.length === 0 ? (
-                <div className="todo-empty">
-                  {todoMode === "planned" ? T.todoEmptyPlanned : T.todoEmptyPool}
-                </div>
-              ) : (
-                activeTodos.map(item => (
-                  <div key={item.id} className={item.done ? "todo-item todo-item-done" : "todo-item"}>
-                    <button
-                      className="todo-check"
-                      onClick={() => toggleTodo(item.id)}
-                      aria-label="Toggle todo"
-                    >
-                      {item.done ? "✓" : ""}
-                    </button>
-                    <span className="todo-text">{item.text}</span>
-                    {item.done && (
-                      <button className="todo-undo" onClick={() => toggleTodo(item.id)}>
-                        {T.todoUndo}
-                      </button>
-                    )}
-                    <button className="todo-delete" onClick={() => deleteTodo(item.id)}>×</button>
-                  </div>
-                ))
-              )}
-            </div>
-
-            {activeTodos.some(item => item.done) && (
-              <button className="todo-clear-done" onClick={clearDoneTodos}>
-                {T.todoClearDone}
-              </button>
-            )}
+            <CalendarSync user={user} events={allEvents} tasks={plannerTasks} today={today} lang={lang} />
+            <button className="btn btn-block btn-danger" onClick={() => supabase.auth.signOut()}>{T.signOut}</button>
           </div>
         </div>
       )}
@@ -2347,40 +1943,42 @@ export default function App() {
         </div>
       )}
 
-      <div className={`main ${panelOpen || selectedWeek ? "panel-open" : "panel-closed"}`}>
+      {page === "ddl" ? (
+      <>
+      <div className="ddl-toolbar">
+        <div className="segmented" role="tablist">
+          <button role="tab" aria-selected={ddlView === "list"} className={ddlView === "list" ? "is-active" : ""} onClick={() => setDdlView("list")}>
+            {lang === "zh" ? "列表" : "List"}
+          </button>
+          <button role="tab" aria-selected={ddlView === "grid"} className={ddlView === "grid" ? "is-active" : ""} onClick={() => setDdlView("grid")}>
+            {lang === "zh" ? "学期" : "Semester"}
+          </button>
+        </div>
+        {ddlView === "grid" && (
+          <div className="mini-legend">
+            <span><i style={{ background: "#d97706" }} />{T.holidayLegend}</span>
+            <span><i style={{ background: "#f97316" }} />{T.countdown1d}</span>
+            <span><i style={{ background: "#22c55e" }} />{T.countdown3d}</span>
+          </div>
+        )}
+      </div>
+      <div className={`main ${panelOpen || selectedWeek ? "panel-open" : "panel-closed"} ${ddlView === "list" ? "is-list" : "is-grid"}`}>
         {/* CALENDAR */}
         <div className="calendar-wrap">
-          {showRollingOverview ? (
-            <RollingOverview
-              startDate={rollingStartDate}
+          {ddlView === "list" ? (
+            <DeadlineList
               today={today}
-              events={overviewEvents}
-              tasks={plannerTasks}
+              days={listDays}
+              events={allEvents}
+              weekPending={weekPending}
+              holidays={sem.holidays}
               lang={lang}
-              loading={plannerLoading}
-              error={plannerError}
               getTypeInfo={getTypeInfo}
               getVisualColor={getVisualColor}
-              getSubjectClass={getSubjectClass}
-              onStartDate={setRollingStartDate}
-              onOpenDate={date => {
-                const rangeEvents = rollingEvents.filter(event => event.date === date);
-                setEvents(current => {
-                  const currentIds = new Set(current.map(event => event.id));
-                  return [...current, ...rangeEvents.filter(event => !currentIds.has(event.id))];
-                });
-                setSelectedDate(date);
-                setSelectedWeek(null);
-                setShowForm(false);
-                setTransferring(null);
-              }}
-              onCreate={createPlannerTask}
-              onUpdate={updatePlannerTask}
-              onToggle={togglePlannerTask}
-              onDelete={removePlannerTask}
-              onMove={movePlannerTask}
-              onReorder={reorderPlannerTasks}
-              onClose={() => setShowRollingOverview(false)}
+              onToggleDone={ev => toggleDone(ev.id, ev.done)}
+              onOpenDate={openDate}
+              onOpenWeek={openWeek}
+              onMore={() => setListDays(n => n + 14)}
             />
           ) : (
           <table className="cal-table">
@@ -2884,25 +2482,57 @@ export default function App() {
                       );
                     })}
                   </div>
-                  <PlannerSections
-                    date={selectedDate}
-                    tasks={plannerTasks}
-                    lang={lang}
-                    loading={plannerLoading}
-                    error={plannerError}
-                    onCreate={createPlannerTask}
-                    onUpdate={updatePlannerTask}
-                    onToggle={togglePlannerTask}
-                    onDelete={removePlannerTask}
-                    onMove={movePlannerTask}
-                    onReorder={reorderPlannerTasks}
-                  />
+                  <div className="day-calendar-section-title">{lang === "zh" ? "当天任务" : "Tasks this day"}</div>
+                  <ul className="task-list panel-tasks">
+                    {sortDayTasks(plannerTasks.filter(task => task.task_date === selectedDate)).map(task => (
+                      <li key={task.id} className={`task-row ${task.is_completed ? "is-done" : ""}`}>
+                        <button type="button" className="task-check" onClick={() => togglePlannerTask(task)}>{task.is_completed ? "✓" : ""}</button>
+                        <span className="task-body">
+                          {formatTaskTime(task.start_time) && <span className="task-time">{formatTaskTime(task.start_time)}</span>}
+                          <span className="task-title">{task.title}</span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  <button className="btn btn-block panel-plan-btn" onClick={() => { setTasksDate(selectedDate); setSelectedDate(null); setPage("tasks"); }}>
+                    {lang === "zh" ? "去每日任务里安排这天 →" : "Plan this day in Daily tasks →"}
+                  </button>
                 </>
               )}
             </>
           )}
         </div>
       </div>
+      </>
+      ) : (
+        <TasksPage
+          today={today}
+          tasks={plannerTasks}
+          events={allEvents}
+          lang={lang}
+          loading={plannerLoading}
+          error={plannerError}
+          selectedDate={tasksDate}
+          onSelectDate={setTasksDate}
+          getVisualColor={getVisualColor}
+          getTypeInfo={getTypeInfo}
+          onCreate={createPlannerTask}
+          onUpdate={updatePlannerTask}
+          onToggle={togglePlannerTask}
+          onDelete={removePlannerTask}
+          onReorder={reorderPlannerTasks}
+        />
+      )}
+
+      <nav className="app-tabs bottom-nav" aria-label={lang === "zh" ? "页面" : "Pages"}>
+        <button className={page === "ddl" ? "is-active" : ""} onClick={() => setPage("ddl")}>
+          <span aria-hidden="true">◷</span>{lang === "zh" ? "DDL 总览" : "Deadlines"}
+        </button>
+        <button className={page === "tasks" ? "is-active" : ""} onClick={() => setPage("tasks")}>
+          <span aria-hidden="true">☑</span>{lang === "zh" ? "每日任务" : "Daily tasks"}
+          {todayTaskCount > 0 && <span className="tab-badge">{todayTaskCount}</span>}
+        </button>
+      </nav>
     </div>
   );
 }

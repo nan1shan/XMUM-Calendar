@@ -66,3 +66,47 @@ export function getCompletionCounts(tasks = []) {
     return counts;
   }, { completed: 0, total: 0 });
 }
+
+export const TASK_PERIODS = ["morning", "afternoon", "evening", "anytime"];
+
+// "09:30:00" (Postgres time) or "09:30" → "09:30"; empty → ""
+export function formatTaskTime(value) {
+  return value ? String(value).slice(0, 5) : "";
+}
+
+export function getPeriodForTime(time) {
+  const value = formatTaskTime(time);
+  if (!value) return null;
+  if (value < "12:00") return "morning";
+  if (value < "18:00") return "afternoon";
+  return "evening";
+}
+
+// Within one day: by period, then tasks with a start time in time order, then manual order.
+export function sortDayTasks(tasks) {
+  const periodOrder = { morning: 0, afternoon: 1, evening: 2, anytime: 3 };
+  return [...tasks].sort((a, b) => {
+    const period = (periodOrder[a.period] ?? 4) - (periodOrder[b.period] ?? 4);
+    if (period) return period;
+    const at = formatTaskTime(a.start_time), bt = formatTaskTime(b.start_time);
+    if (at && bt && at !== bt) return at.localeCompare(bt);
+    if (at && !bt) return -1;
+    if (!at && bt) return 1;
+    return (a.sort_order ?? 0) - (b.sort_order ?? 0) ||
+      (a.created_at || "").localeCompare(b.created_at || "");
+  });
+}
+
+// Undone tasks from the last `days` days before `today`, oldest first.
+export function getCarryOverTasks(tasks, today, days = 14) {
+  const earliest = addLocalDays(today, -days);
+  return tasks
+    .filter(task => task.task_date && !task.is_completed && task.task_date < today && task.task_date >= earliest)
+    .sort((a, b) => a.task_date.localeCompare(b.task_date));
+}
+
+export function getDaysUntil(dateString, today) {
+  const [y1, m1, d1] = dateString.split("-").map(Number);
+  const [y2, m2, d2] = today.split("-").map(Number);
+  return Math.round((Date.UTC(y1, m1 - 1, d1) - Date.UTC(y2, m2 - 1, d2)) / 86400000);
+}
