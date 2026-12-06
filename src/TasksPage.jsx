@@ -9,6 +9,9 @@ import {
   sortDayTasks,
   TASK_PERIODS,
 } from "./dailyPlannerUtils";
+import Icon from "./Icons";
+
+const PERIOD_ICON = { morning: "sun", afternoon: "sunset", evening: "moon", anytime: "infinity" };
 
 const copy = {
   zh: {
@@ -18,7 +21,7 @@ const copy = {
     addUnscheduled: "添加到未安排", toDay: "排到这天", today: "今天", tomorrow: "明天",
     dueSoon: "这几天截止", split: "拆任务", noDue: "这几天没有截止事项",
     carryOver: "之前没完成", moveHere: "移到今天", moveAll: "全部移到今天",
-    empty: "这一天还没有任务", edit: "编辑", save: "保存", cancel: "取消", remove: "删除",
+    empty: "这一天还没有任务", emptySub: "在上面写下第一件事，或者从右边的截止事项里拆一个。", edit: "编辑", save: "保存", cancel: "取消", remove: "删除",
     up: "上移", down: "下移", date: "日期", noDate: "未安排", pickDate: "选日期",
     done: "完成", loading: "正在加载任务…",
     error: "任务数据暂时无法使用。如果刚升级，请先在 Supabase 执行 20261205_unified_daily_tasks.sql。",
@@ -33,7 +36,7 @@ const copy = {
     addUnscheduled: "Add to unscheduled", toDay: "Plan for this day", today: "Today", tomorrow: "Tomorrow",
     dueSoon: "Due soon", split: "Plan it", noDue: "Nothing due in the next few days",
     carryOver: "Left over", moveHere: "Move to today", moveAll: "Move all to today",
-    empty: "No tasks for this day yet", edit: "Edit", save: "Save", cancel: "Cancel", remove: "Delete",
+    empty: "No tasks for this day yet", emptySub: "Write the first one above, or split one from a deadline.", edit: "Edit", save: "Save", cancel: "Cancel", remove: "Delete",
     up: "Move up", down: "Move down", date: "Date", noDate: "Unscheduled", pickDate: "Pick date",
     done: "done", loading: "Loading tasks…",
     error: "Tasks are unavailable. After upgrading, run 20261205_unified_daily_tasks.sql in Supabase first.",
@@ -78,7 +81,7 @@ function TaskRow({ task, t, onToggle, onUpdate, onDelete, onMoveUp, onMoveDown, 
   return (
     <li className={`task-row ${task.is_completed ? "is-done" : ""}`}>
       <button type="button" className="task-check" aria-label={t.done} onClick={() => onToggle(task)}>
-        {task.is_completed ? "✓" : ""}
+        <Icon name="check" size={15} stroke={3} />
       </button>
       {editing ? (
         <div className="task-editor">
@@ -115,8 +118,8 @@ function TaskRow({ task, t, onToggle, onUpdate, onDelete, onMoveUp, onMoveDown, 
             )}
           </button>
           <div className="task-order">
-            {onMoveUp && <button type="button" aria-label={t.up} onClick={onMoveUp}>↑</button>}
-            {onMoveDown && <button type="button" aria-label={t.down} onClick={onMoveDown}>↓</button>}
+            {onMoveUp && <button type="button" aria-label={t.up} onClick={onMoveUp}><Icon name="up" size={16} /></button>}
+            {onMoveDown && <button type="button" aria-label={t.down} onClick={onMoveDown}><Icon name="down" size={16} /></button>}
           </div>
         </>
       )}
@@ -235,7 +238,7 @@ export default function TasksPage({
         })}
         <label className="date-chip date-chip-picker">
           <span className="date-chip-week">{t.pickDate}</span>
-          <strong>📅</strong>
+          <strong><Icon name="calendar" size={20} /></strong>
           <input type="date" value={date} onChange={e => e.target.value && onSelectDate(e.target.value)} />
         </label>
       </div>
@@ -264,7 +267,7 @@ export default function TasksPage({
                 onChange={e => setPeriod(e.target.value)}>
                 {TASK_PERIODS.map(p => <option key={p} value={p}>{t[p]}</option>)}
               </select>
-              <button type="submit" className="btn btn-primary" disabled={!title.trim() || busy}>{t.add}</button>
+              <button type="submit" className="btn btn-primary" disabled={!title.trim() || busy}><Icon name="plus" size={16} stroke={2.6} />{t.add}</button>
             </div>
             {linkEvent && (
               <div className="task-add-link">
@@ -288,13 +291,15 @@ export default function TasksPage({
             </section>
           )}
 
-          {dayTasks.length === 0 && !loading && <div className="empty">{t.empty}</div>}
+          {dayTasks.length === 0 && !loading && (
+            <div className="empty-state"><span className="empty-icon"><Icon name="sun" size={24} /></span><strong>{t.empty}</strong><span>{t.emptySub}</span></div>
+          )}
           {TASK_PERIODS.map(p => {
             const list = dayTasks.filter(task => task.period === p);
             if (!list.length) return null;
             return (
               <section key={p} className="task-group">
-                <h3 className="task-group-title">{t[p]}</h3>
+                <h3 className={`task-group-title period-${p}`}><span className="period-icon"><Icon name={PERIOD_ICON[p]} size={15} /></span>{t[p]}<em>{list.filter(x => !x.is_completed).length || ""}</em></h3>
                 {renderList(list)}
               </section>
             );
@@ -328,18 +333,18 @@ export default function TasksPage({
             <p className="muted">{t.unscheduledHint}</p>
             <form className="pool-add" onSubmit={submitPool}>
               <input value={poolTitle} maxLength={300} placeholder={t.addUnscheduled} onChange={e => setPoolTitle(e.target.value)} />
-              <button type="submit" className="btn" disabled={!poolTitle.trim() || busy}>+</button>
+              <button type="submit" className="btn btn-icon" disabled={!poolTitle.trim() || busy}><Icon name="plus" size={18} /></button>
             </form>
             <ul className="task-list">
               {pool.map(task => (
                 <li key={task.id} className={`task-row ${task.is_completed ? "is-done" : ""}`}>
                   <button type="button" className="task-check" aria-label={t.done} onClick={() => onToggle(task)}>
-                    {task.is_completed ? "✓" : ""}
+                    <Icon name="check" size={15} stroke={3} />
                   </button>
                   <span className="task-body"><span className="task-title">{task.title}</span></span>
                   <div className="task-order">
-                    <button type="button" title={t.toDay} onClick={() => onUpdate(task, { task_date: date })}>→</button>
-                    <button type="button" title={t.remove} onClick={() => onDelete(task)}>×</button>
+                    <button type="button" title={t.toDay} onClick={() => onUpdate(task, { task_date: date })}><Icon name="arrow" size={16} /></button>
+                    <button type="button" title={t.remove} onClick={() => onDelete(task)}><Icon name="x" size={16} /></button>
                   </div>
                 </li>
               ))}

@@ -1,46 +1,50 @@
 import { useEffect, useState } from "react";
 import { addLocalDays, getDaysUntil } from "./dailyPlannerUtils";
+import Icon from "./Icons";
 
 const copy = {
   zh: {
-    overdue: "已过期未完成", today: "今天", tomorrow: "明天", empty: "没有事项",
-    more: "再显示 2 周", pending: "日期待定", noCourse: "未分类",
-    dueIn: n => n === 0 ? "今天" : n === 1 ? "明天" : n > 0 ? `${n} 天` : `过期 ${-n} 天`,
+    overdue: "已过期", today: "今天", tomorrow: "明天",
+    more: "再看 2 周", pending: "日期待定", noCourse: "未分类",
     weekday: ["周日", "周一", "周二", "周三", "周四", "周五", "周六"],
-    range: n => `今天起 ${n} 天`, done: "完成", undo: "撤销", holiday: "假期", allClear: "这段时间没有截止事项",
-    midnight: "凌晨截止，前一晚做完",
+    done: "完成", undo: "撤销", holiday: "假期", allClear: "这两周没有截止事项",
+    allClearSub: "可以喘口气，或者提前安排点什么。",
+    midnight: "凌晨截止 · 前一晚做完", ago: n => `${n} 天前`,
+    unitDay: "天", unitToday: "今天", unitTomorrow: "明天", left: "剩",
+    upcoming: n => `接下来 ${n} 天`, items: n => `${n} 项`,
   },
   en: {
-    overdue: "Overdue", today: "Today", tomorrow: "Tomorrow", empty: "Nothing due",
+    overdue: "Overdue", today: "Today", tomorrow: "Tomorrow",
     more: "Show 2 more weeks", pending: "Date TBD", noCourse: "Uncategorized",
-    dueIn: n => n === 0 ? "Today" : n === 1 ? "Tomorrow" : n > 0 ? `${n} days` : `${-n}d overdue`,
     weekday: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
-    range: n => `Next ${n} days`, done: "Done", undo: "Undo", holiday: "Holiday", allClear: "Nothing due in this range",
-    midnight: "Due after midnight — finish the night before",
+    done: "Done", undo: "Undo", holiday: "Holiday", allClear: "Nothing due in these two weeks",
+    allClearSub: "Take a breath, or plan something ahead.",
+    midnight: "After midnight · finish the night before", ago: n => `${n}d ago`,
+    unitDay: "days", unitToday: "Today", unitTomorrow: "Tmrw", left: "",
+    upcoming: n => `Next ${n} days`, items: n => `${n} items`,
   },
 };
 
-
 const heroCopy = {
   zh: {
-    greet: h => h < 5 ? "夜深了" : h < 11 ? "早上好" : h < 13 ? "中午好" : h < 18 ? "下午好" : "晚上好",
-    weekday: ["周日", "周一", "周二", "周三", "周四", "周五", "周六"],
-    next: "下一个截止", none: "接下来没有截止事项，放松一下",
-    left: (d, h, m) => d > 0 ? `还有 ${d} 天 ${h} 小时` : h > 0 ? `还剩 ${h} 小时 ${m} 分` : `还剩 ${m} 分钟`,
-    today: "今日任务", week: "7 天内 DDL", done: "本周已完成",
-    plan: "安排今天", add: "+ 添加 DDL",
-    startTitle: "从这里开始", startText: "三步就能让日历替你记事、到点提醒你。",
-    s1: "添加第一个 DDL", imp: "已经有整理好的清单？批量导入 →", s2: "安排今天要做的事", s3: "同步到手机日历",
+    greet: h => h < 5 ? "夜深了，早点休息" : h < 11 ? "早上好" : h < 13 ? "中午好" : h < 18 ? "下午好" : "晚上好",
+    next: "下一个截止", none: "接下来没有截止事项", noneSub: "享受这段空档吧",
+    d: "天", h: "小时", m: "分",
+    due: (w, time) => `${w} ${time || ""} 截止`,
+    today: "今日任务", week: "7 天内", done: "本周完成",
+    plan: "安排今天", density: "未来 14 天",
+    startTitle: "把学期交给它", startText: "记下 DDL，安排每天要做的事，到点自动提醒。",
+    s1: "添加第一个 DDL", s2: "安排今天要做的事", s3: "同步到手机日历", imp: "已有清单？批量导入",
   },
   en: {
-    greet: h => h < 5 ? "Up late" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening",
-    weekday: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
-    next: "Next deadline", none: "Nothing due next. Enjoy the breather",
-    left: (d, h, m) => d > 0 ? `${d}d ${h}h left` : h > 0 ? `${h}h ${m}m left` : `${m}m left`,
-    today: "Today's tasks", week: "Due in 7 days", done: "Done this week",
-    plan: "Plan today", add: "+ Add deadline",
-    startTitle: "Start here", startText: "Three steps and the calendar keeps track and reminds you on time.",
-    s1: "Add your first deadline", imp: "Already have a list? Import it →", s2: "Plan what to do today", s3: "Sync to your phone calendar",
+    greet: h => h < 5 ? "Up late — get some rest" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening",
+    next: "Next deadline", none: "Nothing due next", noneSub: "Enjoy the breather",
+    d: "d", h: "h", m: "m",
+    due: (w, time) => `Due ${w} ${time || ""}`,
+    today: "Today", week: "Next 7 days", done: "Done this week",
+    plan: "Plan today", density: "Next 14 days",
+    startTitle: "Hand your semester over", startText: "Track deadlines, plan each day, get reminded on time.",
+    s1: "Add your first deadline", s2: "Plan what to do today", s3: "Sync to your phone calendar", imp: "Have a list? Import it",
   },
 };
 
@@ -51,19 +55,26 @@ function dueAt(ev) {
   return Date.UTC(y, m - 1, d, hh, mm) - 8 * 3600000;
 }
 
-function Ring({ value, total }) {
+function Ring({ value, total, size = 44 }) {
   const pct = total ? value / total : 0;
-  const r = 16, c = 2 * Math.PI * r;
+  const r = 18, c = 2 * Math.PI * r;
   return (
-    <svg className="ring" viewBox="0 0 40 40" aria-hidden="true">
-      <circle cx="20" cy="20" r={r} className="ring-track" />
-      <circle cx="20" cy="20" r={r} className="ring-value" strokeDasharray={c} strokeDashoffset={c * (1 - pct)} />
+    <svg className="ring" width={size} height={size} viewBox="0 0 44 44" aria-hidden="true">
+      <defs>
+        <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#7cf7c8" />
+          <stop offset="100%" stopColor="#5eead4" />
+        </linearGradient>
+      </defs>
+      <circle cx="22" cy="22" r={r} className="ring-track" />
+      <circle cx="22" cy="22" r={r} className="ring-value" strokeDasharray={c} strokeDashoffset={c * (1 - pct)} />
     </svg>
   );
 }
 
-export function TodayHero({ today, events, taskCounts, weekLabel, lang, getVisualColor, onAdd, onGoTasks, onOpenSync, onImport, isEmpty }) {
+export function TodayHero({ today, events, taskCounts, lang, getVisualColor, onAdd, onGoTasks, onOpenSync, onImport, isEmpty }) {
   const t = heroCopy[lang];
+  const w = copy[lang].weekday;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 30000);
@@ -73,59 +84,83 @@ export function TodayHero({ today, events, taskCounts, weekLabel, lang, getVisua
   if (isEmpty) {
     return (
       <section className="hero hero-start">
+        <div className="hero-glow" aria-hidden="true" />
+        <span className="hero-eyebrow"><Icon name="sparkle" size={14} /> XMUM Calendar</span>
         <h2>{t.startTitle}</h2>
         <p>{t.startText}</p>
         <div className="start-steps">
-          <button type="button" onClick={onAdd}><b>1</b>{t.s1}</button>
-          <button type="button" onClick={onGoTasks}><b>2</b>{t.s2}</button>
-          <button type="button" onClick={onOpenSync}><b>3</b>{t.s3}</button>
+          <button type="button" onClick={onAdd}><b>1</b>{t.s1}<Icon name="arrow" size={18} /></button>
+          <button type="button" onClick={onGoTasks}><b>2</b>{t.s2}<Icon name="arrow" size={18} /></button>
+          <button type="button" onClick={onOpenSync}><b>3</b>{t.s3}<Icon name="arrow" size={18} /></button>
         </div>
-        <button type="button" className="hero-import" onClick={onImport}>{t.imp}</button>
+        <button type="button" className="hero-import" onClick={onImport}><Icon name="import" size={16} />{t.imp}</button>
       </section>
     );
   }
 
-  const d = new Date(`${today}T00:00:00`);
   const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Asia/Kuala_Lumpur" }).format(now));
   const dated = events.filter(ev => ev.date && !ev.date.startsWith("WEEK:"));
-  const upcoming = dated.filter(ev => !ev.done && dueAt(ev) >= now).sort((a, b) => dueAt(a) - dueAt(b));
-  const next = upcoming[0];
+  const next = dated.filter(ev => !ev.done && dueAt(ev) >= now).sort((a, b) => dueAt(a) - dueAt(b))[0];
   const weekEnd = addLocalDays(today, 6);
-  const weekStart = addLocalDays(today, -6);
   const dueWeek = dated.filter(ev => !ev.done && ev.date >= today && ev.date <= weekEnd).length;
-  const doneWeek = dated.filter(ev => ev.done && ev.date >= weekStart && ev.date <= weekEnd).length;
-  let left = "";
+  const doneWeek = dated.filter(ev => ev.done && ev.date >= addLocalDays(today, -6) && ev.date <= weekEnd).length;
+  const bars = Array.from({ length: 14 }, (_, i) => {
+    const day = addLocalDays(today, i);
+    return { day, n: dated.filter(ev => !ev.done && ev.date === day).length };
+  });
+  const maxBar = Math.max(1, ...bars.map(b => b.n));
+
+  let parts = null;
   if (next) {
     const mins = Math.max(0, Math.floor((dueAt(next) - now) / 60000));
-    left = t.left(Math.floor(mins / 1440), Math.floor((mins % 1440) / 60), mins % 60);
+    const d = Math.floor(mins / 1440), h = Math.floor((mins % 1440) / 60), m = mins % 60;
+    parts = d > 0 ? [[d, t.d], [h, t.h]] : [[h, t.h], [m, t.m]];
   }
   const urgent = next && dueAt(next) - now < 24 * 3600000;
+  const nextDay = next ? new Date(`${next.date}T00:00:00`) : null;
 
   return (
-    <section className="hero">
+    <section className={`hero ${urgent ? "is-urgent" : ""}`} style={next ? { "--event-color": getVisualColor(next) } : undefined}>
+      <div className="hero-glow" aria-hidden="true" />
       <div className="hero-top">
-        <div>
-          <p className="hero-date">{d.getMonth() + 1}/{d.getDate()} {t.weekday[d.getDay()]}{weekLabel ? ` · ${weekLabel}` : ""}</p>
-          <h2>{t.greet(hour)}</h2>
-        </div>
-        <button type="button" className="hero-plan" onClick={onGoTasks}>{t.plan} →</button>
+        <span className="hero-eyebrow">{t.greet(hour)}</span>
+        <button type="button" className="hero-plan" onClick={onGoTasks}>{t.plan}<Icon name="arrow" size={15} /></button>
       </div>
-      <div className={`hero-next ${urgent ? "is-urgent" : ""}`} style={next ? { "--event-color": getVisualColor(next) } : undefined}>
-        <span className="hero-label">{t.next}</span>
-        {next ? (
-          <>
-            <strong>{next.course ? `${next.course} · ` : ""}{next.title}</strong>
-            <span className="hero-left">{left}</span>
-          </>
-        ) : <strong className="hero-none">{t.none}</strong>}
-      </div>
-      <div className="hero-stats">
-        <div className="hero-stat">
-          <Ring value={taskCounts.completed} total={taskCounts.total} />
-          <div><strong>{taskCounts.completed}/{taskCounts.total}</strong><span>{t.today}</span></div>
+
+      {next ? (
+        <div className="hero-next">
+          <span className="hero-label"><i />{t.next}{next.course ? ` · ${next.course}` : ""}</span>
+          <div className="hero-count">
+            {parts.map(([value, unit]) => (
+              <span key={unit}><b>{value}</b><small>{unit}</small></span>
+            ))}
+          </div>
+          <strong className="hero-title">{next.title}</strong>
+          <span className="hero-due">{t.due(`${nextDay.getMonth() + 1}/${nextDay.getDate()} ${w[nextDay.getDay()]}`, next.time)}</span>
         </div>
-        <div className="hero-stat"><div><strong>{dueWeek}</strong><span>{t.week}</span></div></div>
-        <div className="hero-stat"><div><strong>{doneWeek}</strong><span>{t.done}</span></div></div>
+      ) : (
+        <div className="hero-next">
+          <span className="hero-label"><i />{t.next}</span>
+          <strong className="hero-title hero-none">{t.none}</strong>
+          <span className="hero-due">{t.noneSub}</span>
+        </div>
+      )}
+
+      <div className="hero-bottom">
+        <div className="hero-stats">
+          <div className="hero-stat hero-stat-ring">
+            <Ring value={taskCounts.completed} total={taskCounts.total} />
+            <div><strong>{taskCounts.completed}<em>/{taskCounts.total}</em></strong><span>{t.today}</span></div>
+          </div>
+          <div className="hero-stat"><strong>{dueWeek}</strong><span>{t.week}</span></div>
+          <div className="hero-stat"><strong>{doneWeek}</strong><span>{t.done}</span></div>
+        </div>
+        <div className="hero-bars" aria-label={t.density}>
+          {bars.map(({ day, n }, i) => (
+            <span key={day} className={`${i === 0 ? "is-today" : ""} ${n ? "has" : ""}`}
+              style={{ "--h": `${n ? 28 + (n / maxBar) * 72 : 10}%` }} title={`${day.slice(5)} · ${n}`} />
+          ))}
+        </div>
       </div>
     </section>
   );
@@ -133,22 +168,36 @@ export function TodayHero({ today, events, taskCounts, weekLabel, lang, getVisua
 
 function isMidnight(time) { return !!time && time >= "00:00" && time <= "05:59"; }
 
-function urgencyClass(ev, today) {
-  if (ev.done) return "";
+function effectiveDays(ev, today) {
   let n = getDaysUntil(ev.date, today);
   if (isMidnight(ev.time)) n -= 1;
+  return n;
+}
+
+function urgencyClass(ev, today) {
+  if (ev.done) return "";
+  const n = effectiveDays(ev, today);
+  if (n < 0) return "is-overdue";
   if (n <= 1) return "is-urgent";
   if (n <= 3) return "is-soon";
   return "";
 }
 
+function Countdown({ ev, today, t }) {
+  const n = getDaysUntil(ev.date, today);
+  if (ev.done) return <span className="ddl-count is-done"><Icon name="check" size={16} stroke={2.6} /></span>;
+  if (n < 0) return <span className="ddl-count"><b>{-n}</b><small>{t.ago(-n).replace(/^\d+\s?/, "")}</small></span>;
+  if (n === 0) return <span className="ddl-count is-word"><b>{t.unitToday}</b><small>{ev.time || ""}</small></span>;
+  if (n === 1) return <span className="ddl-count is-word"><b>{t.unitTomorrow}</b><small>{ev.time || ""}</small></span>;
+  return <span className="ddl-count"><b>{n}</b><small>{t.unitDay}</small></span>;
+}
+
 function EventRow({ ev, today, t, getTypeInfo, getVisualColor, onToggleDone, onOpen }) {
   const type = getTypeInfo(ev.type);
-  const n = getDaysUntil(ev.date, today);
   return (
     <li className={`ddl-row ${ev.done ? "is-done" : ""} ${urgencyClass(ev, today)}`} style={{ "--event-color": getVisualColor(ev) }}>
       <button type="button" className="task-check" aria-label={ev.done ? t.undo : t.done} onClick={() => onToggleDone(ev)}>
-        {ev.done ? "✓" : ""}
+        <Icon name="check" size={15} stroke={3} />
       </button>
       <button type="button" className="ddl-body" onClick={() => onOpen(ev.date)}>
         <span className="ddl-line1">
@@ -156,13 +205,15 @@ function EventRow({ ev, today, t, getTypeInfo, getVisualColor, onToggleDone, onO
           <span className="type-tag">{type.label}</span>
         </span>
         <span className="ddl-title">{ev.title}</span>
-        <span className="ddl-meta">
-          {ev.time && <span>{ev.time}</span>}
-          {ev.location && <span>{ev.location}</span>}
-          {isMidnight(ev.time) && !ev.done && <span className="ddl-warn">{t.midnight}</span>}
-        </span>
+        {(ev.time || ev.location || isMidnight(ev.time)) && (
+          <span className="ddl-meta">
+            {ev.time && <span><Icon name="clock" size={13} />{ev.time}</span>}
+            {ev.location && <span><Icon name="pin" size={13} />{ev.location}</span>}
+            {isMidnight(ev.time) && !ev.done && <span className="ddl-warn"><Icon name="moon" size={13} />{t.midnight}</span>}
+          </span>
+        )}
       </button>
-      {!ev.done && <span className="ddl-countdown">{t.dueIn(n)}</span>}
+      <Countdown ev={ev} today={today} t={t} />
     </li>
   );
 }
@@ -186,29 +237,26 @@ export default function DeadlineList({
     byDate.get(ev.date).push(ev);
   }
   const rowProps = { today, t, getTypeInfo, getVisualColor, onToggleDone, onOpen: onOpenDate };
+  const open = inRange.filter(ev => !ev.done).length;
 
   return (
     <div className="ddl-list">
       {hero}
-      <div className="ddl-summary">
-        <span>{t.range(days)}</span>
-        <strong>{inRange.filter(ev => !ev.done).length}</strong>
-      </div>
 
       {overdue.length > 0 && (
-        <section className="ddl-day card card-warn">
-          <h3 className="ddl-day-title">{t.overdue} · {overdue.length}</h3>
-          <ul>{overdue.map(ev => <EventRow key={ev.id} ev={ev} {...rowProps} />)}</ul>
+        <section className="ddl-section is-overdue">
+          <h3 className="section-title"><span className="section-pill">{t.overdue}</span>{t.items(overdue.length)}</h3>
+          <ul className="ddl-cards">{overdue.map(ev => <EventRow key={ev.id} ev={ev} {...rowProps} />)}</ul>
         </section>
       )}
 
       {weekPending.length > 0 && (
-        <section className="ddl-day card">
-          <h3 className="ddl-day-title">{t.pending}</h3>
-          <ul>
+        <section className="ddl-section">
+          <h3 className="section-title"><span className="section-pill is-muted">{t.pending}</span></h3>
+          <ul className="ddl-cards">
             {weekPending.map(({ label, events: list }) => list.map(ev => (
-              <li key={ev.id} className="ddl-row" style={{ "--event-color": getVisualColor(ev) }}>
-                <span className="week-tag">{label}</span>
+              <li key={ev.id} className="ddl-row is-week" style={{ "--event-color": getVisualColor(ev) }}>
+                <span className="week-tag">{label.replace("Week ", "W")}</span>
                 <button type="button" className="ddl-body" onClick={() => onOpenWeek(label)}>
                   <span className="ddl-line1">
                     <span className="ddl-course">{ev.course || t.noCourse}</span>
@@ -222,27 +270,38 @@ export default function DeadlineList({
         </section>
       )}
 
-      {inRange.length === 0 && <div className="empty">{t.allClear}</div>}
+      <h3 className="section-title section-title-main">
+        {t.upcoming(days)}<span className="section-count">{open}</span>
+      </h3>
 
-      {[...byDate.entries()].map(([date, list]) => {
-        const d = new Date(`${date}T00:00:00`);
-        const n = getDaysUntil(date, today);
-        const label = n === 0 ? t.today : n === 1 ? t.tomorrow : t.weekday[d.getDay()];
-        return (
-          <section key={date} className={`ddl-day ${n === 0 ? "is-today" : ""}`}>
-            <h3 className="ddl-day-title">
-              <button type="button" onClick={() => onOpenDate(date)}>
-                <strong>{label}</strong>
-                <span>{d.getMonth() + 1}/{d.getDate()}</span>
+      {inRange.length === 0 && (
+        <div className="empty-state">
+          <span className="empty-icon"><Icon name="sparkle" size={26} /></span>
+          <strong>{t.allClear}</strong>
+          <span>{t.allClearSub}</span>
+        </div>
+      )}
+
+      <div className="timeline">
+        {[...byDate.entries()].map(([date, list]) => {
+          const d = new Date(`${date}T00:00:00`);
+          const n = getDaysUntil(date, today);
+          const label = n === 0 ? t.today : n === 1 ? t.tomorrow : t.weekday[d.getDay()];
+          return (
+            <section key={date} className={`tl-day ${n === 0 ? "is-today" : ""}`}>
+              <button type="button" className="tl-date" onClick={() => onOpenDate(date)}>
+                <span className="tl-week">{label}</span>
+                <strong>{d.getDate()}</strong>
+                <span className="tl-month">{d.getMonth() + 1}月</span>
                 {holidays.includes(date) && <em>{t.holiday}</em>}
               </button>
-            </h3>
-            <ul className="card">{list.map(ev => <EventRow key={ev.id} ev={ev} {...rowProps} />)}</ul>
-          </section>
-        );
-      })}
+              <ul className="ddl-cards">{list.map(ev => <EventRow key={ev.id} ev={ev} {...rowProps} />)}</ul>
+            </section>
+          );
+        })}
+      </div>
 
-      <button type="button" className="btn btn-block" onClick={onMore}>{t.more}</button>
+      <button type="button" className="btn btn-ghost btn-block" onClick={onMore}>{t.more}</button>
     </div>
   );
 }

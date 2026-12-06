@@ -5,9 +5,11 @@ import TimetableViewer from "./TimetableViewer";
 import TasksPage from "./TasksPage";
 import DeadlineList, { TodayHero } from "./DeadlineList";
 import ImportModal from "./ImportModal";
+import Icon from "./Icons";
 import CalendarSync from "./CalendarSync";
 import SubjectPicker from "./SubjectPicker";
 import "./shell.css";
+import "./theme.css";
 import { createDailyPlannerTask, deleteDailyPlannerTask, fetchDailyPlannerTasks, updateDailyPlannerTask, updateDailyPlannerTaskOrder } from "./dailyPlannerApi";
 import { formatTaskTime, getAlignedWeekDates, getAlignedWeekRowCount, getDateInTimeZone, getLocalDate, shouldShowPlannerReminder, sortDayTasks } from "./dailyPlannerUtils";
 
@@ -1338,6 +1340,8 @@ export default function App() {
     rows.push({ dates, label, labelClass, rowType, weekIndex: hasAcademicWeek ? wi : null });
   }
 
+  const currentWeekLabel = (rows.find(row => row.weekIndex !== null && row.dates.includes(today)) || {}).label || "";
+
   function getWeekEventKey(sid, weekLabel) { return `WEEK:${sid}:${weekLabel}`; }
   function getEventsForWeek(weekLabel) { return events.filter(e => e.date === getWeekEventKey(semId, weekLabel)); }
   function getEventsForDate(d) { return events.filter(e => e.date === d); }
@@ -1398,6 +1402,12 @@ export default function App() {
     setSelectedDate(null);
     setShowForm(false);
     setTransferring(null);
+  }
+
+  function primaryAdd() {
+    if (page === "ddl") { openAddForToday(); return; }
+    const input = document.getElementById("task-add-input");
+    if (input) { input.scrollIntoView({ block: "center", behavior: "smooth" }); input.focus({ preventScroll: true }); }
   }
 
   function openAddForToday() {
@@ -1552,28 +1562,30 @@ export default function App() {
       {/* HEADER */}
       <header className="app-header">
         <div className="app-brand">
-          <span className="logo">📅</span>
+          <span className="logo-mark" aria-hidden="true">X</span>
           <div>
-            <strong>{lang === "zh" ? "XMUM 日历" : "XMUM Calendar"}</strong>
-            <small>{sem.label}</small>
+            <small>{currentWeekLabel || sem.label}{lang === "zh" ? ` · ${Number(today.slice(5, 7))}月${Number(today.slice(8))}日` : ` · ${today.slice(5).replace("-", "/")}`}</small>
+            <strong>{page === "ddl" ? (lang === "zh" ? "DDL 总览" : "Deadlines") : (lang === "zh" ? "每日任务" : "Daily tasks")}</strong>
           </div>
         </div>
         <nav className="app-tabs app-tabs-top" aria-label={lang === "zh" ? "页面" : "Pages"}>
           <button className={page === "ddl" ? "is-active" : ""} onClick={() => setPage("ddl")}>
-            {lang === "zh" ? "DDL 总览" : "Deadlines"}
+            <Icon name="flag" size={16} />{lang === "zh" ? "DDL 总览" : "Deadlines"}
           </button>
           <button className={page === "tasks" ? "is-active" : ""} onClick={() => setPage("tasks")}>
-            {lang === "zh" ? "每日任务" : "Daily tasks"}
+            <Icon name="check" size={16} />{lang === "zh" ? "每日任务" : "Daily tasks"}
             {todayTaskCount > 0 && <span className="tab-badge">{todayTaskCount}</span>}
           </button>
         </nav>
         <div className="app-header-actions">
-          {page === "ddl" && (
-            <button className="btn btn-primary" onClick={openAddForToday}>{lang === "zh" ? "+ 添加" : "+ Add"}</button>
-          )}
-          <button className="btn btn-icon" aria-label={lang === "zh" ? "导入" : "Import"} title={lang === "zh" ? "批量导入" : "Import"} onClick={() => setShowImport(true)}>⇪</button>
-          <button className="btn btn-icon" aria-label={lang === "zh" ? "设置" : "Settings"} onClick={() => setShowSettings(true)}>
-            ⚙{pendingInboxCount > 0 && <span className="dot" />}
+          <button className="btn btn-primary btn-new" onClick={primaryAdd}>
+            <Icon name="plus" size={18} stroke={2.4} />{lang === "zh" ? "新建" : "New"}
+          </button>
+          <button className="btn btn-icon btn-glass" aria-label={lang === "zh" ? "导入" : "Import"} title={lang === "zh" ? "批量导入" : "Import"} onClick={() => setShowImport(true)}>
+            <Icon name="import" />
+          </button>
+          <button className="btn btn-icon btn-glass" aria-label={lang === "zh" ? "设置" : "Settings"} onClick={() => setShowSettings(true)}>
+            <Icon name="settings" />{pendingInboxCount > 0 && <span className="dot" />}
           </button>
         </div>
       </header>
@@ -2038,10 +2050,10 @@ export default function App() {
       <div className="ddl-toolbar">
         <div className="segmented" role="tablist">
           <button role="tab" aria-selected={ddlView === "list"} className={ddlView === "list" ? "is-active" : ""} onClick={() => setDdlView("list")}>
-            {lang === "zh" ? "列表" : "List"}
+            <Icon name="list" size={16} />{lang === "zh" ? "列表" : "List"}
           </button>
           <button role="tab" aria-selected={ddlView === "grid"} className={ddlView === "grid" ? "is-active" : ""} onClick={() => setDdlView("grid")}>
-            {lang === "zh" ? "学期" : "Semester"}
+            <Icon name="grid" size={16} />{lang === "zh" ? "学期" : "Semester"}
           </button>
         </div>
         {ddlView === "grid" && (
@@ -2077,7 +2089,7 @@ export default function App() {
                     total: plannerTasks.filter(task => task.task_date === today).length,
                     completed: plannerTasks.filter(task => task.task_date === today && task.is_completed).length,
                   }}
-                  weekLabel={(rows.find(row => row.weekIndex !== null && row.dates.includes(today)) || {}).label || ""}
+                  weekLabel={currentWeekLabel}
                   lang={lang}
                   getVisualColor={getVisualColor}
                   isEmpty={allEvents.length === 0 && plannerTasks.length === 0}
@@ -2603,15 +2615,20 @@ export default function App() {
         />
       )}
 
-      <nav className="app-tabs bottom-nav" aria-label={lang === "zh" ? "页面" : "Pages"}>
-        <button className={page === "ddl" ? "is-active" : ""} onClick={() => setPage("ddl")}>
-          <span aria-hidden="true">◷</span>{lang === "zh" ? "DDL 总览" : "Deadlines"}
+      <div className="bottom-dock">
+        <nav className="bottom-nav" aria-label={lang === "zh" ? "页面" : "Pages"}>
+          <button className={page === "ddl" ? "is-active" : ""} onClick={() => setPage("ddl")}>
+            <Icon name="flag" size={21} />{lang === "zh" ? "DDL" : "Deadlines"}
+          </button>
+          <button className={page === "tasks" ? "is-active" : ""} onClick={() => setPage("tasks")}>
+            <Icon name="check" size={21} />{lang === "zh" ? "任务" : "Tasks"}
+            {todayTaskCount > 0 && <span className="tab-badge">{todayTaskCount}</span>}
+          </button>
+        </nav>
+        <button className="fab" aria-label={lang === "zh" ? "新建" : "New"} onClick={primaryAdd}>
+          <Icon name="plus" size={26} stroke={2.4} />
         </button>
-        <button className={page === "tasks" ? "is-active" : ""} onClick={() => setPage("tasks")}>
-          <span aria-hidden="true">☑</span>{lang === "zh" ? "每日任务" : "Daily tasks"}
-          {todayTaskCount > 0 && <span className="tab-badge">{todayTaskCount}</span>}
-        </button>
-      </nav>
+      </div>
       {toast && <div key={toast.id} className={`toast toast-${toast.kind}`} role="status">{toast.text}</div>}
     </div>
   );
