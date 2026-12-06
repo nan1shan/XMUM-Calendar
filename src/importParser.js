@@ -117,7 +117,93 @@ export function parseImport(raw, { semId, existingEvents = [], existingTasks = [
   (Array.isArray(data.subjects) ? data.subjects : []).forEach(item => addSubject(item?.label, item?.kind));
   events.forEach(ev => addSubject(ev.course, "course"));
 
-  return { events, tasks, subjects, errors, duplicates };
+  const { updates, deletes } = resolveChanges(data, existingEvents, errors);
+  return { events, tasks, subjects, errors, duplicates, updates, deletes };
+}
+
+const low = v => text(v).toLowerCase();
+
+// Finds the one existing deadline a match describes: course and title are substring matches.
+export function findMatches(match, existingEvents) {
+  const course = low(match?.course);
+  const title = low(match?.title);
+  const date = text(match?.date, 10);
+  const type = match?.type ? normType(match.type) : "";
+  if (!course && !title && !date) return [];
+  let list = existingEvents.filter(ev =>
+    (!course || low(ev.course).includes(course) || course.includes(low(ev.course))) &&
+    (!title || low(ev.title).includes(title) || title.split(" ").every(word => low(ev.title).includes(word) || low(ev.course).includes(word) || typeNameMatches(ev.type, word))) &&
+    (!date || ev.date === date) &&
+    (!type || ev.type === type)
+  );
+  if (list.length > 1) {
+    const open = list.filter(ev => !ev.done);
+    if (open.length) list = open;
+  }
+  return list;
+}
+
+function typeNameMatches(type, word) {
+  return normType(word) === type;
+}
+
+function describe(ev) {
+  const when = ev.date.startsWith("WEEK:") ? ev.date.split(":")[2] : `${ev.date.slice(5)}${ev.time ? " " + ev.time : ""}`;
+  return `${when} ${ev.course ? ev.course + " " : ""}${ev.title}`;
+}
+
+function resolveChanges(data, existingEvents, errors) {
+  const updates = [];
+  const deletes = [];
+  const used = new Set();
+  const pick = (item, i, kind) => {
+    const list = findMatches(item?.match, existingEvents);
+    const label = item?.source || JSON.stringify(item?.match || {});
+    if (list.length === 0) { errors.push(`${kind}[${i}] 没找到要${kind === "updates" ? "修改" : "删除"}的事项：${label}`); return null; }
+    if (list.length > 1) { errors.push(`${kind}[${i}] 匹配到 ${list.length} 条，写得再具体点（加日期或标题）：${label}`); return null; }
+    if (used.has(list[0].id)) { errors.push(`${kind}[${i}] 和前面的修改重复：${label}`); return null; }
+    used.add(list[0].id);
+    return list[0];
+  };
+  (Array.isArray(data.updates) ? data.updates : []).forEach((item, i) => {
+    const target = pick(item, i, "updates");
+    if (!target) return;
+    const set = {};
+    const src = item.set || {};
+    if (src.date !== undefined) {
+      const date = text(src.date, 10);
+      if (!isValidDate(date)) { errors.push(`updates[${i}] 新日期不对：${src.date}`); return; }
+      set.date = date;
+    }
+    if (src.time !== undefined) {
+      const time = normTime(src.time);
+      if (time === null) { errors.push(`updates[${i}] 新时间不对：${src.time}`); return; }
+      set.time = time;
+    }
+    if (src.title !== undefined && text(src.title)) set.title = text(src.title);
+    if (src.course !== undefined && text(src.course)) set.course = text(src.course, 60);
+    if (src.location !== undefined) set.location = text(src.location, 80);
+    if (src.type !== undefined) set.type = normType(src.type);
+    if (src.done !== undefined) set.done = !!src.done;
+    if (!Object.keys(set).length) { errors.push(`updates[${i}] 没写要改什么（set）`); return; }
+    const after = { ...target, ...set };
+    updates.push({ id: target.id, set, before: describe(target), after: describe(after) });
+  });
+  (Array.isArray(data.deletes) ? data.deletes : []).forEach((item, i) => {
+    const target = pick(item, i, "deletes");
+    if (target) deletes.push({ id: target.id, before: describe(target) });
+  });
+  return { updates, deletes };
+}
+
+export function buildPrompt(existingEvents = []) {
+  const list = existingEvents
+    .filter(ev => !ev.done)
+    .slice()
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map(ev => `- ${ev.date.startsWith("WEEK:") ? ev.date.split(":")[2] : ev.date}${ev.time ? " " + ev.time : ""} | ${ev.course || "-"} | ${ev.title} | ${ev.type}`)
+    .join("\n");
+  return AI_PROMPT + (list ? `\n（下面是我日历里已有的 DDL。内容里如果是改期、改时间或取消，用 updates / deletes 指向它们，不要重复新建：\n${list}\n）\n\n内容：\n` : "\n内容：\n");
 }
 
 export const AI_PROMPT = `把下面的内容整理成 JSON，只输出 JSON，不要解释。时区按马来西亚时间（UTC+8）。
@@ -127,7 +213,9 @@ export const AI_PROMPT = `把下面的内容整理成 JSON，只输出 JSON，�
   "subjects": [{ "label": "课程名", "kind": "course" }],
   "events": [{ "date": "YYYY-MM-DD", "time": "HH:MM", "type": "asm", "course": "课程名", "title": "事项", "location": "" }],
   "weekEvents": [{ "week": "Week 13", "type": "pre", "course": "课程名", "title": "只知道周次的事项" }],
-  "tasks": [{ "date": "YYYY-MM-DD", "period": "morning", "time": "", "title": "自己安排的待办" }]
+  "tasks": [{ "date": "YYYY-MM-DD", "period": "morning", "time": "", "title": "自己安排的待办" }],
+  "updates": [{ "match": { "course": "课程名或代码", "title": "原标题里的词", "date": "原日期" }, "set": { "date": "新日期", "time": "新时间" } }],
+  "deletes": [{ "match": { "course": "课程名", "title": "原标题里的词", "date": "原日期" } }]
 }
 
 规则：
@@ -136,6 +224,5 @@ export const AI_PROMPT = `把下面的内容整理成 JSON，只输出 JSON，�
 - 只知道第几周的写进 weekEvents；连周次都不知道的，写成 tasks，date 为 null，title 里注明"待确认"。
 - tasks 是自己的计划，period 只能是 morning / afternoon / evening / anytime；"X 号前"就放在 X 号的前一天。
 - 不确定的信息写进 title 括号里，不要丢。
-
-内容：
+- 已有事项改期、改时间、改地点用 updates（match 写能唯一认出它的信息，set 只写要改的字段）；取消的用 deletes。
 `;

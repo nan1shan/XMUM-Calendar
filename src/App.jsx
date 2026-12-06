@@ -623,7 +623,6 @@ export default function App() {
     return [...events, ...rangeEvents.filter(event => !ids.has(event.id))];
   })();
   const todayTaskCount = plannerTasks.filter(task => task.task_date === today && !task.is_completed).length;
-  const pendingInboxCount = inboxItems.filter(i => i.status === "pending").length;
   const plannerCountsByDate = plannerTasks.filter(task => task.task_date).reduce((counts, task) => {
     const count = counts[task.task_date] || (counts[task.task_date] = { completed: 0, total: 0 });
     count.total += 1;
@@ -1212,8 +1211,30 @@ export default function App() {
     return inserted;
   }
 
-  async function importParsed({ events: newEvents, tasks: newTasks, subjects: newSubjects }) {
+  async function importParsed({ events: newEvents, tasks: newTasks, subjects: newSubjects, updates = [], deletes = [] }) {
     let failed = 0;
+    let updated = 0;
+    let deleted = 0;
+    let nextEvents = events;
+    for (const change of updates) {
+      const { error } = await supabase.from("events").update(change.set).eq("id", change.id);
+      if (error) { console.error(error); failed += 1; continue; }
+      updated += 1;
+      nextEvents = nextEvents.map(ev => ev.id === change.id ? { ...ev, ...change.set } : ev);
+      setRangeEvents(current => current.map(ev => ev.id === change.id ? { ...ev, ...change.set } : ev));
+    }
+    if (deletes.length) {
+      const ids = deletes.map(d => d.id);
+      const { error } = await supabase.from("events").delete().in("id", ids);
+      if (error) { console.error(error); failed += ids.length; }
+      else {
+        deleted = ids.length;
+        nextEvents = nextEvents.filter(ev => !ids.includes(ev.id));
+        setRangeEvents(current => current.filter(ev => !ids.includes(ev.id)));
+      }
+    }
+    // events that were only in the range cache still need moving into the main list when edited
+    if (updated || deleted) updateEventsAndCache(nextEvents);
     if (newSubjects.length) {
       const current = sanitizeSubjects(subjects);
       const withColors = newSubjects.map((item, i) => {
@@ -1233,7 +1254,7 @@ export default function App() {
       if (error) { console.error(error); failed += newEvents.length; }
       else {
         addedEvents = data.length;
-        updateEventsAndCache([...events, ...data]);
+        updateEventsAndCache([...nextEvents, ...data]);
         setRangeEvents(current => [...current, ...data.filter(ev => !ev.date.startsWith("WEEK:"))]);
       }
     }
@@ -1245,7 +1266,7 @@ export default function App() {
       if (error) { console.error(error); failed += newTasks.length; }
       else { addedTasks = data.length; setPlannerTasks(current => [...current, ...data]); }
     }
-    return { events: addedEvents, tasks: addedTasks, failed };
+    return { events: addedEvents, tasks: addedTasks, updated, deleted, failed };
   }
 
   async function deleteSubject(id) {
@@ -1585,7 +1606,7 @@ export default function App() {
             <Icon name="import" />
           </button>
           <button className="btn btn-icon btn-glass" aria-label={lang === "zh" ? "设置" : "Settings"} onClick={() => setShowSettings(true)}>
-            <Icon name="settings" />{pendingInboxCount > 0 && <span className="dot" />}
+            <Icon name="settings" />
           </button>
         </div>
       </header>
@@ -1593,6 +1614,7 @@ export default function App() {
       {showImport && (
         <ImportModal
           semId={semId}
+          today={today}
           events={allEvents}
           tasks={plannerTasks}
           subjects={subjects}
@@ -1639,14 +1661,10 @@ export default function App() {
               </select>
             </label>
             <div className="settings-grid">
-              <button className="btn" onClick={() => { setShowSettings(false); setShowImport(true); }}>{lang === "zh" ? "批量导入" : "Import"}</button>
+              <button className="btn" onClick={() => { setShowSettings(false); setShowImport(true); }}>{lang === "zh" ? "导入 / 导出分享" : "Import / export"}</button>
               <button className="btn" onClick={() => { setShowSettings(false); setShowSubjects(true); }}>{T.subjects}</button>
               <button className="btn" onClick={() => { setShowSettings(false); setShowCalendar(true); }}>{lang === "zh" ? "校历" : "Academic calendar"}</button>
               <button className="btn" onClick={() => { setShowSettings(false); setShowTimetable(true); }}>{lang === "zh" ? "课程表" : "Timetable"}</button>
-              <button className="btn" onClick={() => { setShowSettings(false); setShowShare(true); setShareStatus(""); }}>{T.share}</button>
-              <button className="btn" onClick={() => { setShowSettings(false); setShowInbox(true); }}>
-                {T.inbox}{pendingInboxCount > 0 && <span className="tab-badge">{pendingInboxCount}</span>}
-              </button>
               <a className="btn" href="https://github.com/nan1shan/XMUM-Calendar#readme" target="_blank" rel="noreferrer">
                 {lang === "zh" ? "使用说明" : "Help"}
               </a>
