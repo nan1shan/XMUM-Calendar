@@ -1,8 +1,17 @@
-# 📅 XMUM Deadline Tracker
+# XMUM Calendar · 厦马学期 DDL 日历
 
-**[中文](#中文)　|　[English](#english)**
+**[中文](#中文) | [English](#english)**
 
-🔗 **[xmum-calendar.vercel.app](https://xmum-calendar.vercel.app)**
+**直接打开就能用：[xmum-calendar.vercel.app](https://xmum-calendar.vercel.app)**
+不用下载 App，不用自己搭服务器，手机和电脑浏览器都可以。
+
+<p>
+  <img src="docs/screenshots/ddl.png" width="240" alt="DDL 总览" />
+  <img src="docs/screenshots/tasks.png" width="240" alt="每日任务" />
+  <img src="docs/screenshots/import.png" width="240" alt="快速输入" />
+</p>
+
+<sub>截图里是示例数据。</sub>
 
 ---
 
@@ -10,206 +19,271 @@
 
 ## 中文
 
-### 2026-12 自用版更新
+### 这是什么
 
-- 只保留两个页面：**DDL 总览**（手机默认显示今天起 2 周，可切换学期视图）和 **每日任务**（任务可设开始时间，按上午 / 下午 / 晚上 / 不限时分组）
-- 原来的“近日计划”“待办池”“每日计划”合并进每日任务，不再自动清理；没定日期的任务放在“未安排”
-- 分享、收件箱、校历、课程表、语言等收进右上角设置
-- **升级前请在 Supabase SQL Editor 执行** [`supabase/migrations/20261205_unified_daily_tasks.sql`](supabase/migrations/20261205_unified_daily_tasks.sql)，它会扩展每日任务表并把旧待办导入进来（旧 `todos` 表保留不删）
+给厦大马来西亚分校（XMUM）同学用的学期 DDL 工具，解决三件事：
 
-- **提醒同步到手机日历**：设置 → 同步到手机日历，生成订阅链接。iPhone 用系统日历订阅（记得关掉“移除提醒”），安卓用 ICSx⁵ 订阅。每日任务到点提醒，DDL 在前一晚 21:00 提醒一次。订阅链接由 Vercel 上的 `/api/feed` 生成，**使用前请在 Supabase 执行** [`supabase/migrations/20261205_calendar_feed.sql`](supabase/migrations/20261205_calendar_feed.sql)。不想订阅也可以直接下载 .ics 文件导入。
+1. **一眼看清接下来要交什么**：作业、Quiz、Presentation、期中期末按日期排好，还剩几天一目了然。
+2. **把大 DDL 拆成每天的小任务**：今天上午做什么、晚上做什么，自己安排。
+3. **到点提醒你**：订阅到手机自带的日历里，iPhone 和安卓都可以，不用一直开着网页。
 
-下面“待办清单”一节描述的是旧版行为。
+学期周次（Week 1、REV、EXAM）和公共假期已经按 XMUM 校历内置好了。
 
-### 项目简介
+---
 
-针对厦大马校课业任务繁多、市面缺乏适配本校特色日历工具的现状，本项目旨在为厦马学生打造合适的学期截止日期追踪工具。该工具摒弃传统月历形式，以学期周次为核心轴线，可在单一视图内清晰呈现全学期作业、测验、考试、展示、补课等各类事项安排，实现日程一站式掌握。
+### 30 秒上手
 
-本项目同时支持课程 / 自定义项管理、事项分享、收件箱确认、双模式待办清单和跨设备账号同步。
+1. 打开网站，**注册**一个账号（邮箱 + 至少 6 位密码）。账号的作用是让你在手机和电脑上看到同一份数据。
+2. 先点右上角**齿轮（设置）**，选对学期（比如 2026/09），周次才对得上。
+3. 第一次进来会看到一张「把学期交给它」的卡片，按上面三步走：
+   - **添加第一个 DDL**
+   - **安排今天要做的事**
+   - **同步到手机日历**
+4. 手上已经有整理好的清单（老师的通知、自己的笔记）？点右上角的**导入按钮（向下箭头图标）**，几行字就能全部录进去，见下面的「[导入 / 导出](#导入--导出重点)」。
 
-### 快速开始
+---
 
-1. 打开网站，点击 **Register** 注册账号（邮箱 + 至少 6 位密码）
-2. 右上角选择学期、语言、日期样式等偏好设置
-3. 点击顶栏 **课程 / 自定义**，添加本学期课程或自定义项
-4. 点击日历上任意一天，右侧弹出详情面板
-5. 点击 **+ 添加** 创建事项，依次选择课程 / 自定义项、事项类型、标题、地点和时间
-6. 点击 **✓** 标记完成，**✏️** 编辑（含修改日期），**🗑** 删除
-7. 点击顶栏 **待办清单**，记录不适合放入正式日历的临时任务
-8. 点击图例栏 **未来7天**，查看滚动的七日课程事项与每日计划
+### 两个页面
 
-#### 每日计划
+手机在屏幕底部、电脑在顶部中间，切换两个页面。
 
-每日计划与正式日历事项、旧版待办清单分开保存。选择日期后，可分别在上午和下午添加、编辑、完成、排序或移动计划任务。月历日期格会显示计划完成数，图例栏的 **未来7天** 可查看今天起连续七天的日历事项和计划。每日计划不会因日期过去而自动清理。
+#### 1. DDL 总览
 
-首次使用前，请在 Supabase SQL Editor 执行 [`supabase/migrations/20261016_daily_planner_tasks.sql`](supabase/migrations/20261016_daily_planner_tasks.sql)。
+打开网站默认就是这一页。
 
-### 功能说明
+- **最上面的大卡片**：离你最近的 DDL 还剩多久（精确到小时、分钟），24 小时内会变红。下面是今天的任务完成了几个、7 天内有几个 DDL、这周完成了几个，还有一排小柱子表示未来 14 天每天有多少 DDL。
+- **已过期**：过了日期还没勾完成的，集中放在最上面提醒你。
+- **日期待定**：只知道「Week 13 有个展示」但不知道哪天的，先放在这里。
+- **接下来 14 天**：按日期排的时间轴。每条右边的数字是「还剩几天」，3 天内变橙色，1 天内变红色。
+  - 点左边的**圆圈** = 标记完成（再点一次撤销）。
+  - 点**卡片** = 打开那一天，可以编辑、删除，或者顺手给这天安排任务。
+  - 时间在 00:00 到 05:59 之间的，会提示「凌晨截止，前一晚做完」。比如 Moodle 写 12.21 00:00 截止，其实 12.20 晚上就要交。
+- 拉到底点「**再看 2 周**」可以看更远。
+- 左上角可以切到**学期**视图：整个学期按周一行排开，打开时自动跳到今天所在的那一周。
 
-#### 日历视图
+#### 2. 每日任务
 
-| 标签 | 含义 |
+用来安排「每天具体做什么」。
+
+- 最上面是两周的日期条，点哪天看哪天。小红点 = 那天有 DDL，`1/4` = 那天 4 个任务完成了 1 个。
+- 输入框里写任务，可以选**具体时间**（比如 15:30），也可以只选**时段**：上午 / 下午 / 晚上 / 不限时。
+- 右边（手机上在下面）有两块：
+  - **这几天截止**：点「拆任务」，把一个 DDL 拆成今天要做的一小步，任务会标上它属于哪门课。
+  - **未安排**：还没想好哪天做的任务先丢这里，想好了点箭头排到当天。不会自动删除。
+- **之前没完成**：以前没勾完成的任务会出现在今天，可以一键「全部移到今天」。
+- 任务旁的上下箭头可以调顺序；点任务文字可以改内容、时间、日期或删除。
+
+---
+
+### 添加一个 DDL
+
+点右上角的**新建**（手机上是右下角渐变色的 **+** 按钮）。
+
+1. **课程 / 自定义项**：你的课程显示成一排彩色小块，点一下就选中。
+   - 没有这门课？点最后那个虚线的 **+ 新建**，输入名字、选「课程」或「自定义」，保存后自动选中。不用跑去设置里加。
+   - 课程是实心小圆点；自定义项（社团、实习等）是白底小方块，好区分。
+   - 每门课有固定颜色，整个学期都用它。
+2. **类型**：Assignment、Quiz、Presentation、Project、Midterm、Exam、Replacement Class（补课）、Other。
+3. **标题**、**地点**（可不填）、**日期**、**时间**。
+
+小技巧：同一门课、同一种类型，以前填过的地点和时间会自动带出来。
+
+---
+
+### 导入 / 导出（重点）
+
+一个个点表单太慢，所以有了导入。点右上角的**导入按钮**，或者**设置 → 导入 / 导出分享**，里面有三个标签。
+
+#### 标签 1：快速输入（最常用，不需要 AI）
+
+**一行写一条，词的顺序随便。** 写的同时，下面会显示它理解成了什么，确认没问题再点「确认」。
+
+| 想做什么 | 这样写 |
 |---|---|
-| Week 1–n | 正课周 |
-| REV | 复习周 |
-| EXAM | 考试周 |
+| 新建 DDL | `EEE315 quiz 12/21 17:00 A3_620` |
+| 只知道第几周 | `HV presentation W13` |
+| 改期 / 改时间 | `改 EEE315 quiz 到 12/21 17:00` |
+| 删除 | `删 EEE315 quiz 12/18` |
+| 加一条每日任务 | `待办 明天 晚上 复习样题` |
 
-- 日期格中的主颜色按 **课程 / 自定义项** 区分，而不是按事项类型区分
-- 同一课程或自定义项在整个学期内保持一致颜色
-- 事项类型作为标签显示，例如 Exam、Quiz、Assignment、Presentation、Other 等
-- 有事项的日期格背景会显示对应的课程 / 自定义项颜色
-- 未完成事项会在日期格中显示简要预览
-- 已完成事项会以保留主色的小圆点显示，并在旁边标记数量（需要手动选择已完成）
-- 过去日期会以日期划线方式低调标识
-- 时间设在 00:00–05:59 时触发 **凌晨截止预警**，提示前一天完成
-- 距截止 1 天时，日期右上角出现 **橙色三角**
-- 距截止 3 天内时，日期右上角出现 **绿色三角**
-- 同一天有多项事项时，左上角显示 **Multi / 多项** 标记
-- 假期日期左上角显示 **Holiday / 假期** 标记
-- 今天日期以蓝色胶囊高亮显示
+窗口里也列着这几种例子，点一下就填进输入框，照着改就行。
 
-#### 课程 / 自定义项管理
+它能认出：
 
-添加事项时，第一栏为 **课程 / 自定义项**。课程和自定义项属于同一层级，都会作为事项的主要归属来源，并决定日历格、事项卡片、完成圆点等主视觉颜色。
+- **课程**：写课程代码或名字的一部分就行。你有一门 `Advanced Analog (EEE315)`，写 `EEE315` 或 `analog` 都能认出。没建过的新课程也行，会自动帮你建。
+- **日期**：`12/21`、`12-21`、`12.21`、`12月21日`、`2026-12-21`、`今天`、`明天`、`后天`、`周三`、`下周一`。跨年也没问题，12 月写 `1/3` 会认成明年 1 月 3 日。
+- **时间**：`17:00`、`5pm`、`下午5点`、`晚上8点半`、`零点`。不写时间也行，会显示「时刻待定」，不会帮你瞎填 23:59。
+- **类型**：`quiz` / `测验`、`作业` / `assignment` / `report` / `lab`、`展示` / `presentation`、`期中`、`期末` / `final`、`项目` / `project`。
+- **地点**：`A3_620`、`B1-201` 这样的教室号，`线上` / `online`，或者用 `@` 开头写任意地点（如 `@图书馆`）。
+- **周次**：`W13`、`Week 13`、`第13周`。
 
-课程和自定义项在管理界面中分区显示，并分别计算上限。
+**改和删怎么找到那一条？** 它用你写的课程、标题里的词、日期去匹配已有的 DDL。只找到一条，就改那一条；找到好几条（比如只写 `删 PCB`，而 PCB 有三个 DDL），它**不会乱猜**，会提示你写具体点，比如加上日期。
 
-- **课程**：用于正式课程、实验课、课程项目等课内任务
-- **自定义项**：用于非课程但仍需要独立追踪的任务来源
-- 每个学期最多可设置 **8 门课程** 和 **8 个自定义项**
-- 课程使用蓝、绿、橙等常规色系
-- 自定义项使用紫、粉等独立色系，避免与课程颜色混淆
-- 事项类型只表示任务性质，不再承担主分类功能
-- 同一账号在电脑和手机端可同步查看
+#### 标签 2：JSON / AI（适合一大段通知、截图）
 
-#### 事项类型
+老师发了一长串通知，或者截了 Moodle / Teams 的图，懒得自己整理？
 
-事项类型用于说明任务性质，而不是决定主颜色。
+1. 点「**复制提示词**」。提示词里会自动附上你现在已有的 DDL。
+2. 打开任意 AI（ChatGPT、Claude、DeepSeek、Kimi、豆包都行），粘贴提示词，再把通知文字或截图一起发过去。
+3. AI 会回你一段 JSON。整段复制粘到这里（前后多了几句话也没关系，会自动挑出来），或者直接选一个 `.json` 文件。
+4. 看一眼预览，点确认。
 
-系统内置类型包括：
+因为提示词带上了你现有的 DDL，通知里如果是「Quiz 改期了」「某作业取消了」，AI 会写成**修改**或**删除**，不会再给你新建一条重复的。
 
-| 类型 | 含义 |
+预览里每一项都标得很清楚：
+
+- 蓝底「修改」：划掉的是原来的，箭头后面是改完的
+- 红底「删除」
+- 普通底色是新增的 DDL，绿底是每日任务
+- 已经有的会自动跳过，不会重复导入
+
+> 这一步用的是你自己的 AI，网站本身不调用 AI，也不收费。
+
+#### 标签 3：导出分享（代替以前的「分享」和「收件箱」）
+
+以前分享 DDL 给同学，要知道对方的注册邮箱，对方还得去收件箱点接受。现在简单多了：
+
+1. 选要分享的课程（可多选），默认只导出今天及以后的。
+2. 点「**复制**」，发到微信群、WhatsApp、私聊都行；或者点「**下载 .json**」发文件。
+3. 同学打开网站 → 导入 → **JSON / AI** 标签 → 粘贴 → 确认。搞定。
+
+对方拿到的是一份**副本**，之后各改各的，互不影响；对方已经有的会自动跳过，不会重复。
+
+所以原来的「分享」和「收件箱」按钮已经去掉了。
+
+---
+
+### 同步到手机日历（到点提醒）
+
+网页没法在后台给你发通知，所以我们把 DDL 和每日任务放进**手机自带的日历**，由系统日历来提醒。设置一次就行，之后在网站上加的、改的都会自动同步过去。
+
+在网站里：**设置 → 同步到手机日历 → 生成订阅链接**。
+
+#### iPhone
+
+1. 在 iPhone 上打开网站，点「**在 iPhone 上一键订阅**」。或者手动：**设置 → 日历 → 账户 → 添加账户 → 其他 → 添加已订阅的日历**，粘贴链接。
+2. 订阅后在这个日历的设置里**关掉「移除提醒」**，否则收不到提醒。
+
+#### 安卓
+
+1. 从 F-Droid 安装免费的 **ICSx⁵**。
+2. 打开它，点 **+**，粘贴订阅链接。
+3. 同步间隔选 15 分钟或 1 小时。
+
+> 不要用 Google 日历网页版的「通过网址添加」：它刷新很慢（可能一天一次），而且一般不带提醒。
+
+#### 什么时候提醒
+
+| 内容 | 提醒时间 |
 |---|---|
-| Exam | 考试 |
-| Midterm | 期中 |
-| Project | 项目 |
-| Assignment | 作业 |
-| Quiz | 测验 |
-| Presentation | 展示 |
-| Replacement Class | 补课 |
-| Other | 其他 |
+| 设了具体时间的任务 | 到点提醒 |
+| 只选了时段的任务 | 上午 9:00 / 下午 14:00 / 晚上 19:00 |
+| 不限时的任务 | 当天 8:30 |
+| DDL | 截止**前一晚 21:00**；凌晨截止的再提前一天 |
 
-事项类型会显示为小标签，用于快速识别任务性质。主颜色由课程 / 自定义项决定。
+不想订阅，也可以点「**下载 .ics**」手动导入一次。
 
-#### 智能自动填充
+订阅链接相当于一把钥匙，别发给别人。万一泄露了，点「**重置链接**」，旧链接立刻失效（手机上需要重新订阅）。
 
-添加新事项时，若所选课程 / 自定义项与事项类型和历史记录一致，系统会自动填充地点与时间。
+---
 
-匹配逻辑以课程 / 自定义项名称为基础，大小写不敏感，但名称本身需要保持一致。例如：
+### 设置里还有什么
 
-- `math5` 与 `Math5` 视为同一项
-- `Math V` 与 `Math5` 不视为同一项
+右上角齿轮里：
 
-#### 周事项（待定日期）
+- **学期**、**一周从周一还是周日开始**、**日期显示样式**、**语言**（中文 / English）
+- **课程 / 自定义**：改颜色、删除。每个学期最多 40 门课程、40 个自定义项。
+- **校历**：查看完整学年校历图，可下载。
+- **课程表**：上传一张课程表截图随时看。只存在当前浏览器，不跨设备同步。
+- **导入 / 导出分享**
+- **同步到手机日历**
+- **退出登录**
 
-只知道某周有事项但尚未确定具体日期时，可先记录在周标签下。
+---
 
-1. 点击左侧周标签（如 Week 8）打开该周事项面板
-2. 点击 **+ 添加**
-3. 选择课程 / 自定义项、事项类型，并填写标题
-4. 日期确定后，点击 **📅** 选择具体日期并补全信息完成转移
+### 常见问题
 
-> 转移后事项会出现在对应日期，原周条目自动移除。周标签背景色块代表该周存在待定事项。
+**Q：需要自己部署 Vercel、Supabase 吗？**
+不需要。直接用 [xmum-calendar.vercel.app](https://xmum-calendar.vercel.app)，手机日历订阅也由这个网站提供。只有想改代码的同学才需要看最下面的「自己部署」。
 
-#### 待办清单
+**Q：要钱吗？**
+完全免费。AI 导入用的是你自己的 AI，网站不调用也不收费。
 
-除正式日历事项外，系统还提供独立的 **待办清单**。待办清单用于记录临时执行任务，不会进入正式日历事项，不会参与课程 deadline 管理，也不会被作为分享事项发送给他人。
+**Q：数据会自动清理吗？**
+不会。旧版「3 天自动清理」「完成后 12 小时内可撤销」这类限制都去掉了，你不删就一直在。
 
-待办清单分为两类：
+**Q：为什么 00:00 截止的 DDL 显示在后一天？**
+因为它确实是那天的 00:00。Moodle 写「12 月 21 日 00:00」，就是 12 月 20 日晚上结束的那一刻。网站会提示「凌晨截止，前一晚做完」，手机提醒也会提前一天。
 
-##### 近日计划
+**Q：只知道第几周，不知道哪天？**
+快速输入里写 `课程 事项 W13`，会放进「日期待定」。知道日期后，切到学期视图点那一周，用日历图标选具体日期。
 
-近日计划用于规划每日任务，按日期安排三天内的任务。
+**Q：分享和收件箱去哪了？**
+被「导出分享」代替了，见上面。
 
-- 支持 **今天 / 明天 / 后天** 三个日期视图
-- 每一天有独立任务列表
-- 到期日次日凌晨 **4:00** 后，不管任务是否完成，都会自动清理
-- 适合短期执行安排，不用于长期保存记录
-- 同一账号可跨设备同步
+**Q：手机上看到的还是旧界面？**
+彻底关掉浏览器标签页再打开，或者刷新一下。
 
-##### 待办池
+---
 
-待办池用于存放没有固定日期的任务。
+### 数据与隐私
 
-- 不按日期分组
-- 不会因为日期变化自动删除
-- 手动勾选完成后，任务会先划掉
-- 完成后 **12 小时内** 可以撤销
-- 超过 12 小时后自动清理
-- 同一账号可跨设备同步
+账号只用来区分不同人的数据，每个人只能看到、修改自己的。
 
-#### 分享事项
-
-将自己已设置好的事项分享给课程相同的同学，对方可选择接受或拒绝。
-
-1. 点击顶栏 **分享** 按钮
-2. 填写对方的注册邮箱
-3. 选择分享范围：全部 / 当前学期 / 自定义日期段（支持多段）
-4. 可选：按类型 / 课程筛选，并附上留言
-5. 对方收件箱收到请求后自行决定是否接受
-
-> 分享内容为副本，接受后双方数据互不影响。待定周事项不会被分享。
->
-> 若对同一人重复分享，原有来自该发送方的旧副本会被新版本覆盖，不会产生重复。
->
-> 分享事项时，系统会同时携带这些事项涉及的课程 / 自定义项信息。对方接受后，若缺少对应课程 / 自定义项，系统会在额度允许的情况下自动补充。若对方已有同名课程 / 自定义项，则保留对方原有设置，不覆盖颜色。
->
-> 如果对方课程或自定义项数量已达到上限，事项仍会导入，但对应课程 / 自定义项可能不会自动添加。
-
-#### 收件箱
-
-别人分享给你的事项会进入顶栏 **收件箱**。
-
-- 可查看发送方邮箱、事项数量和留言
-- 可选择接受或拒绝
-- 接受后事项会复制到你的账号下
-- 拒绝后不会导入任何事项
-- 接受后的事项与发送方数据互不影响
-
-#### 校历查看
-
-点击 Legend 栏右侧的 **📅 校历** 按钮，可在弹窗中查看对应学年的完整校历图，并支持一键下载保存。
-
-#### 课程表截图
-
-点击校历旁的 **课程表** 按钮，可为当前学期上传 PNG、JPG 或 WebP 课程表截图（最大 10 MB），随时查看、切换原图大小、更换或删除。每个账号和学期分别保存一张截图。图片保存在当前浏览器中，清除网站数据后会丢失，也不会跨设备同步。
-
-### 数据同步说明
-
-同一账号在不同设备登录时，可同步以下内容：
-
-| 数据 | 存储位置 | 是否跨设备同步 |
+| 数据 | 存在哪 | 换设备能看到吗 |
 |---|---|---|
-| 日历事项 | `events` | 是 |
-| 课程 / 自定义项 | `user_labels` | 是 |
-| 分享请求 | `shared_events` | 是 |
-| 用户邮箱映射 | `profiles` | 是 |
-| 待办清单 | `todos` | 是 |
-| 课程表截图 | 浏览器 IndexedDB | 否 |
-| 语言 / 日期样式等本地偏好 | localStorage | 仅当前浏览器 |
+| DDL | Supabase `events` | 能 |
+| 每日任务 | Supabase `daily_planner_tasks` | 能 |
+| 课程 / 自定义项 | Supabase `user_labels` | 能 |
+| 手机日历订阅令牌 | Supabase `calendar_feeds` | 能 |
+| 课程表截图 | 浏览器本地 | 不能 |
+| 语言、日期样式等偏好 | 浏览器本地 | 不能 |
 
-### 隐私说明
+手机日历订阅只会读取你自己未完成的、7 天前到 180 天后的 DDL 和任务。
 
-账号仅用于区分不同用户数据。存储内容包括你主动填写的截止日期信息、课程 / 自定义项、待办清单和分享请求等。
-
-每个用户只能读取和修改自己的数据。分享功能只有在你主动填写对方注册邮箱并发送后，才会生成分享请求。
+---
 
 ### 更新说明
 
-- 目前支持：**2026/04**、**2026/09**
-- 校历数据每年更新
-- **更新政策**：本站使用 Supabase 免费版以存储用户信息等，存在一定限额；同时本站作者将在两年后毕业。因此计划毕业前将项目交接给新一届同学并重新搭建网站，以提供 2028 年后的内容。届时存储在本站的数据可能无法迁移，请见谅。
-- 如发现错误或有功能建议，欢迎提 Issue 或留言
+- 目前支持学期：**2026/04**、**2026/09**
+- 校历每年更新
+- 本站用的是 Supabase 免费版，有额度限制。作者两年后毕业，计划毕业前交接给下一届同学，届时数据可能无法迁移，请见谅。
+- 发现错误或有建议，欢迎提 Issue
+
+---
+
+### 自己部署（给想改代码的同学）
+
+React 19 + Vite，数据存在 Supabase，手机日历订阅由 Vercel 上的一个 Serverless 函数（`api/feed.js`）生成。全部在免费额度内。
+
+```bash
+npm install
+npm run dev      # 本地开发
+npm test         # 单元测试（日期、提醒规则、导入解析）
+npm run build
+```
+
+1. 新建一个 Supabase 项目，把 `src/supabase.js` 里的地址和 anon key 换成你的。
+2. 在 Supabase SQL Editor 里按顺序执行 `supabase/migrations/` 下的文件：
+   - `20261016_daily_planner_tasks.sql`
+   - `20261205_unified_daily_tasks.sql`
+   - `20261205_calendar_feed.sql`
+3. 把仓库导入 Vercel 直接部署，不需要配环境变量。
+4. Supabase 免费项目 7 天没人用会暂停。`.github/workflows/keep-alive.yml` 每 5 天访问一次防止暂停，需要在仓库 Settings → Secrets 里加 `SUPABASE_URL` 和 `SUPABASE_ANON_KEY`。
+
+主要文件：
+
+| 文件 | 作用 |
+|---|---|
+| `src/App.jsx` | 主界面、表单、设置 |
+| `src/DeadlineList.jsx` | DDL 总览（今天卡片 + 时间轴） |
+| `src/TasksPage.jsx` | 每日任务 |
+| `src/ImportModal.jsx` | 导入 / 导出窗口 |
+| `src/quickParse.js` | 快速输入的关键词解析 |
+| `src/importParser.js` | JSON 解析、修改 / 删除匹配、AI 提示词 |
+| `src/ics.js` | 生成手机日历（.ics）和提醒规则 |
+| `api/feed.js` | 手机日历订阅链接 |
+| `src/theme.css` | 界面样式 |
 
 ---
 
@@ -217,186 +291,110 @@
 
 ## English
 
-### About
+### What it is
 
-A semester deadline tracker built for XMUM students. Unlike conventional monthly calendars, it organizes the semester by week number, allowing assignments, quizzes, exams, presentations, replacement classes, and other academic tasks to be viewed clearly in one semester-based layout.
+A semester deadline tracker for XMUM students. Open **[xmum-calendar.vercel.app](https://xmum-calendar.vercel.app)** in any browser. Nothing to install, nothing to host.
 
-The app also supports course / custom item management, event sharing, inbox confirmation, a two-mode to-do list, and account-based cross-device synchronization.
+- **See what's due**: assignments, quizzes, presentations and exams sorted by date, with days left at a glance.
+- **Plan each day**: break big deadlines into small tasks.
+- **Get reminded**: subscribe from your phone's built-in calendar (iPhone or Android).
 
-### Getting Started
+XMUM teaching weeks (Week 1, REV, EXAM) and public holidays are built in.
 
-1. Open the site and click **Register** to create an account with an email and a password of at least 6 characters
-2. Select your semester, language, and date style from the top-right controls
-3. Click **Courses / Custom** in the top bar to add semester courses or custom items
-4. Click any date on the calendar to open the side panel
-5. Click **+ Add** to create an event, then select a course / custom item, event type, title, location, and time
-6. Click **✓** to mark done, **✏️** to edit including date changes, and **🗑** to delete
-7. Click **To-do List** in the top bar to manage temporary tasks that should not be added to the formal calendar
+### Getting started
 
-### Features
+1. Open the site and **register** (email + password of 6+ characters). The account keeps phone and laptop in sync.
+2. Pick your semester in **Settings** (gear icon, top right).
+3. Follow the three steps on the welcome card: add your first deadline, plan today, sync to your phone.
+4. Already have a list? Use **Import** (down-arrow icon, top right).
 
-#### Calendar View
+### Two pages
 
-| Label | Meaning |
+**Deadlines**
+
+- The big card shows time left until your next deadline, today's task progress, and a 14-day bar of upcoming deadlines.
+- **Overdue** items stay at the top until you tick them.
+- **Date TBD** holds items you only know the week of.
+- **Next 14 days** is a timeline. The number on the right is days left (orange within 3 days, red within 1). Tap the circle to mark done; tap the card to open that day.
+- Anything due between 00:00 and 05:59 is flagged "finish the night before".
+- **Semester** view shows the whole term by week and opens at the current week.
+
+**Daily tasks**
+
+- Pick a day from the two-week strip. Add tasks with an exact time or just a period (morning / afternoon / evening / any time).
+- **Due soon**: "Plan it" turns a deadline into a task.
+- **Unscheduled**: tasks without a day yet; never auto-deleted.
+- **Left over**: unfinished tasks from earlier days, with "Move all to today".
+
+### Adding a deadline
+
+Tap **New** (the **+** button on phones). Courses appear as colored chips. Missing one? Tap the dashed **+ New** chip and create it right there. Then pick a type, title, location, date and time. Location and time are filled in from your last entry with the same course and type.
+
+### Import / export
+
+Open **Import** from the top-right icon or **Settings → Import / export**. Three tabs:
+
+**1. Quick input** (no AI needed). One item per line, words in any order, with a live preview.
+
+| To do this | Type |
 |---|---|
-| Week 1–n | Normal teaching weeks |
-| REV | Revision week |
-| EXAM | Examination week |
+| Add a deadline | `EEE315 quiz 12/21 17:00 A3_620` |
+| Week only | `HV presentation W13` |
+| Reschedule | `改 EEE315 quiz 到 12/21 17:00` |
+| Delete | `删 EEE315 quiz 12/18` |
+| Add a daily task | `待办 明天 晚上 复习样题` |
 
-- The main calendar color is assigned by **course / custom item**, not by event type
-- The same course or custom item keeps a consistent color throughout the semester
-- Event types are still shown as small labels, such as Exam, Quiz, Assignment, Presentation, and Other
-- Dates with events show a tinted background based on the related course / custom item
-- Undone events are shown as short previews inside the calendar cell
-- Completed events are displayed as small colored dots with a count
-- Past dates are subtly marked with a strikethrough date style
-- Times set between 00:00 and 05:59 trigger a **midnight warning**, reminding you to finish the night before
-- A date with a deadline in **1 day** shows an **orange triangle** in the top-right corner
-- A date with a deadline within **3 days** shows a **green triangle**
-- Dates with multiple events show a **Multi** label in the top-left corner
-- Public holidays show a **Holiday** label in the top-left corner
-- Today's date is highlighted with a blue pill
+It recognizes course codes or partial course names, dates (`12/21`, `明天` tomorrow, `下周一` next Monday), times (`17:00`, `5pm`, `下午5点`), type words (quiz, assignment, presentation, midterm, final, project), rooms like `A3_620`, and weeks like `W13`. If an edit or delete matches more than one deadline, it asks you to be more specific instead of guessing.
 
-#### Courses / Custom Items
+**2. JSON / AI**. Tap **Copy prompt** (it includes your current deadlines), paste it into any AI chat with the announcement text or a screenshot, then paste the reply back. Changes and cancellations come back as edits and deletes, not duplicates. The site itself never calls an AI.
 
-The first selector when creating an event is shared by courses and custom items. They are on the same level and define the main visual color of the event, including the calendar cell, event card, and completed-event dot.
+**3. Export to share** (replaces the old Share and Inbox). Pick courses, copy or download the JSON, and send it to a friend. They paste it into their own **JSON / AI** tab. It's a copy, so later changes on either side stay separate, and duplicates are skipped.
 
-Courses and custom items are managed in separate sections and counted separately.
+### Phone reminders
 
-- **Courses** are used for course-related tasks, labs, projects, and formal academic work
-- **Custom items** are used for non-course task sources that still need independent tracking
-- Each semester supports up to **8 courses** and **8 custom items**
-- Courses use a regular blue / green / orange-style palette
-- Custom items use a separate purple / pink-style palette to avoid confusion with course colors
-- Event types describe task nature only and do not control the main event color
-- Sync across devices under the same account
+**Settings → Sync to phone calendar → generate link.**
 
-#### Event Types
+- **iPhone**: tap the one-tap subscribe button, or Settings → Calendar → Accounts → Add Account → Other → Add Subscribed Calendar. Then turn **off** "Remove Alerts" for that calendar.
+- **Android**: install **ICSx⁵** (free on F-Droid), tap **+**, paste the link, sync every 15 minutes or hourly. Avoid Google Calendar's "From URL": it refreshes slowly and drops alerts.
 
-Event types describe the nature of a task, instead of controlling the main color.
-
-Built-in event types include:
-
-| Type | Meaning |
+| Item | Reminder |
 |---|---|
-| Exam | Examination |
-| Midterm | Midterm test |
-| Project | Project |
-| Assignment | Assignment |
-| Quiz | Quiz |
-| Presentation | Presentation |
-| Replacement Class | Replacement class |
-| Other | Other tasks |
+| Task with a time | At that time |
+| Task with a period | 09:00 / 14:00 / 19:00 |
+| Any-time task | 08:30 that day |
+| Deadline | 21:00 the evening before (a day earlier if due after midnight) |
 
-Event types appear as small labels for quick identification. The main color is controlled by the selected course / custom item.
+Keep the link private; **Reset link** revokes it. You can also download a one-off `.ics` file.
 
-#### Smart Auto-fill
+### FAQ
 
-When adding a new event, if the selected course / custom item and event type match a previous entry, location and time are pre-filled automatically.
+- **Do I need to deploy anything?** No. Just use the website.
+- **Is it free?** Yes. AI import uses your own AI account.
+- **Does anything get auto-deleted?** No. The old 3-day and 12-hour cleanup rules are gone.
+- **Where did Share and Inbox go?** Replaced by Export to share.
 
-Matching is based on the course / custom item name. It is case-insensitive, but the name itself should remain consistent. For example:
+### Data and privacy
 
-- `math5` matches `Math5`
-- `Math V` does not match `Math5`
-
-#### Week-level Events (Date TBD)
-
-When a deadline is announced by week but not yet assigned to a specific day, you can log it at the week level first.
-
-1. Click a week label on the left, such as Week 8, to open the week panel
-2. Click **+ Add**
-3. Select a course / custom item, event type, and title
-4. Once the date is confirmed, click **📅** to transfer it to a specific day and complete the details
-
-> After transfer, the event moves to the selected date and is removed from the week panel. A colored background on a week label indicates pending week-level events.
-
-#### To-do List
-
-In addition to formal calendar events, the app includes a separate **To-do List** for temporary execution tasks. To-do items are not added to calendar events, do not affect course deadline tracking, and are not included when sharing events.
-
-The to-do list has two modes:
-
-##### Recent Plan
-
-Recent Plan is used for daily task planning within the next three days.
-
-- Supports **Today / Tomorrow / The Day After Tomorrow**
-- Each date has an independent task list
-- Items are automatically cleared after **4:00 AM on the day after their planned date**, whether completed or not
-- Designed for short-term execution planning rather than long-term record keeping
-- Syncs across devices under the same account
-
-##### Task Pool
-
-Task Pool is used for tasks without a fixed date.
-
-- Not grouped by date
-- Not removed just because the date changes
-- Completed items are crossed out first
-- Completed items can be undone within **12 hours**
-- Completed items are automatically cleared after 12 hours
-- Syncs across devices under the same account
-
-#### Share Events
-
-Share your events directly to a classmate's account. The recipient can choose to accept or reject the incoming share.
-
-1. Click the **Share** button in the top bar
-2. Enter the recipient's registered email
-3. Choose a range: all events / current semester / custom date ranges, with multiple ranges supported
-4. Optional: filter by event type / courses, and add a message
-5. The recipient reviews the request in the inbox and decides whether to accept
-
-> Shared events are copies. Changes by either party do not affect the other. Week-level pending events are not included in shares.
->
-> If you share with the same person again, old copies from the same sender are replaced by the new version, avoiding duplicates.
->
-> When events are shared, the related courses and custom items are shared together with the event data. After accepting, if the recipient does not have the related course / custom item, it will be added automatically when capacity allows. If the recipient already has a label with the same name, their existing setting and color are preserved.
->
-> If the recipient has reached the course or custom item limit, the events are still imported, but the related labels may not be added.
-
-#### Inbox
-
-Events shared by others appear in the **Inbox** in the top bar.
-
-- Shows sender email, event count, and optional message
-- The recipient can accept or reject the share
-- Accepted events are copied into the recipient's account
-- Rejected shares do not import any events
-- Accepted events remain independent from the sender's data
-
-#### Academic Calendar
-
-Click the **📅 Academic Calendar** button on the right side of the Legend bar to view the full academic calendar for the selected year in a pop-up. You can also download the image directly.
-
-#### Timetable Screenshot
-
-Click **Timetable** beside Academic Calendar to upload a PNG, JPG, or WebP screenshot for the selected semester (up to 10 MB). You can view it, switch to actual size, replace it, or remove it. One image is saved per account and semester in the current browser. Clearing site data removes it, and it does not sync across devices.
-
-### Data Synchronization
-
-When the same account is used across devices, the following data can sync:
-
-| Data | Storage | Cross-device sync |
-|---|---|---|
-| Calendar events | `events` | Yes |
-| Courses / custom items | `user_labels` | Yes |
-| Shared event requests | `shared_events` | Yes |
-| User email mapping | `profiles` | Yes |
-| To-do list | `todos` | Yes |
-| Daily Planner | `daily_planner_tasks` | Yes |
-| Timetable screenshot | Browser IndexedDB | No |
-| Language / date style and other local preferences | localStorage | Current browser only |
-
-### Privacy
-
-Your account is used only to keep your data separate from other users. Stored content includes only the data you actively enter, such as calendar events, courses / custom items, to-do items, and sharing requests.
-
-Each user can only read and modify their own data. Sharing requests are created only when you manually enter another registered email and send a share.
+Each account can only read and change its own data. Deadlines, daily tasks, courses and the calendar-feed token sync across devices through Supabase. The timetable screenshot and display preferences stay in your browser.
 
 ### Updates
 
-- Currently supported semesters: **2026/04**, **2026/09**
-- Academic calendar images are updated annually
-- **Update Policy**: This site uses Supabase’s free tier with limited storage. The author will graduate in two years, so the project is planned to be handed over and rebuilt to continue service after 2028. Stored data may not be transferable. We apologize for any inconvenience.
-- For calendar errors or feature suggestions, feel free to open an Issue or leave a comment
+- Supported semesters: **2026/04**, **2026/09**
+- Runs on Supabase's free tier. The author graduates in two years and plans to hand the project over before then; stored data may not carry over.
+- Issues and suggestions are welcome.
+
+### Self-hosting
+
+React 19 + Vite, Supabase for data, and one Vercel serverless function (`api/feed.js`) for the calendar feed, all on free tiers.
+
+1. Create a Supabase project and put its URL and anon key in `src/supabase.js`.
+2. Run the SQL files in `supabase/migrations/` in date order.
+3. Import the repo into Vercel and deploy. No environment variables needed.
+4. `.github/workflows/keep-alive.yml` pings Supabase every 5 days so the free project doesn't pause. Add `SUPABASE_URL` and `SUPABASE_ANON_KEY` as repository secrets.
+
+```bash
+npm install
+npm run dev
+npm test
+npm run build
+```
