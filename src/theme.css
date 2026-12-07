@@ -681,3 +681,76 @@ tr.is-current-week td:first-child { box-shadow: inset 4px 0 0 var(--accent); }
 .import-list li.is-update { background: var(--accent-soft); }
 .import-list li.is-delete { background: var(--danger-soft); }
 .import-list s { color: var(--text-faint); }
+
+/* time select */
+.time-select { display: inline-flex; align-items: center; gap: 4px; }
+.time-select select {
+  width: auto !important; min-width: 64px; height: 40px; padding: 0 26px 0 12px !important;
+  border: 1px solid var(--border); border-radius: 12px; background-color: rgba(15,18,38,.03);
+  font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text);
+}
+.time-select select:disabled { opacity: .5; }
+.time-colon { font-weight: 800; color: var(--text-muted); }
+.time-clear {
+  width: 30px; height: 30px; border: 0; border-radius: 50%;
+  background: rgba(15,18,38,.06); color: var(--text-muted); font-size: 16px; cursor: pointer;
+}
+.task-add-row .time-select, .task-editor-row .time-select { flex: 0 0 auto; }
+.save-btn { background: var(--grad) !important; border: 0 !important; border-radius: 14px !important; box-shadow: 0 8px 20px -8px rgba(91,91,247,.7); }
+
+/* wheel time picker */
+.time-select { display: inline-flex; align-items: center; gap: 6px; }
+.time-button {
+  min-width: 92px; height: 40px; padding: 0 14px;
+  border: 1px solid var(--border); border-radius: 12px; background: rgba(15,18,38,.03);
+  font: 700 16px/1 var(--font); font-variant-numeric: tabular-nums; color: var(--text); cursor: pointer;
+}
+.time-button.is-empty { color: var(--text-faint); }
+.time-sheet-overlay {
+  position: fixed; inset: 0; z-index: 400;
+  display: flex; align-items: flex-end; justify-content: center;
+  background: rgba(11,13,23,.35); backdrop-filter: blur(4px);
+  animation: fade .15s ease;
+}
+@keyframes fade { from { opacity: 0; } }
+.time-sheet {
+  width: min(420px, 100%); margin: 0 auto;
+  padding: 14px 16px calc(18px + env(safe-area-inset-bottom));
+  border-radius: 26px 26px 0 0; background: #fff;
+  box-shadow: 0 -20px 50px -20px rgba(11,13,23,.5);
+  animation: sheet-up .25s var(--ease);
+}
+@media (min-width: 901px) { .time-sheet-overlay { align-items: center; } .time-sheet { border-radius: 26px; } }
+@keyframes sheet-up { from { transform: translateY(40px); opacity: 0; } }
+.time-sheet-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.time-sheet-head strong { font-size: 22px; font-weight: 850; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.time-wheels { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.time-wheels .time-colon { font-size: 26px; }
+.wheel { position: relative; width: 96px; height: 200px; outline: none; }
+.wheel-scroll {
+  height: 100%; overflow-y: scroll; scroll-snap-type: y mandatory; scrollbar-width: none;
+  mask-image: linear-gradient(180deg, transparent, #000 30%, #000 70%, transparent);
+  -webkit-mask-image: linear-gradient(180deg, transparent, #000 30%, #000 70%, transparent);
+}
+.wheel-scroll::-webkit-scrollbar { display: none; }
+.wheel-pad { height: 80px; }
+.wheel-item {
+  height: 40px; display: grid; place-items: center; scroll-snap-align: center;
+  font-size: 22px; font-weight: 700; color: var(--text-faint); font-variant-numeric: tabular-nums; cursor: pointer;
+  transition: color .15s, transform .15s;
+}
+.wheel-item.is-current { color: var(--text); font-weight: 850; transform: scale(1.12); }
+.wheel-gap { height: 40px; position: relative; }
+.wheel-gap::after { content: ""; position: absolute; left: 30%; right: 30%; top: 50%; border-top: 2px dotted rgba(15,18,38,.15); }
+.wheel-lens {
+  position: absolute; left: 0; right: 0; top: 80px; height: 40px; pointer-events: none;
+  border-radius: 12px; background: rgba(91,91,247,.08); border: 1px solid rgba(91,91,247,.18);
+}
+.wheel:focus-visible .wheel-lens { box-shadow: 0 0 0 3px rgba(91,91,247,.25); }
+.time-quick { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
+.time-quick button {
+  padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; background: #fff;
+  font: 700 13px var(--font); color: var(--text-sub); cursor: pointer; font-variant-numeric: tabular-nums;
+}
+.time-quick button:hover { border-color: var(--accent); color: var(--accent); }
+.time-sheet .time-sheet-head .btn { flex: 0 0 auto !important; min-width: 76px; width: auto; }

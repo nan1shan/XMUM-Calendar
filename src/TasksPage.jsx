@@ -10,6 +10,7 @@ import {
   TASK_PERIODS,
 } from "./dailyPlannerUtils";
 import Icon from "./Icons";
+import TimeSelect from "./TimeSelect";
 
 const PERIOD_ICON = { morning: "sun", afternoon: "sunset", evening: "moon", anytime: "infinity" };
 
@@ -89,8 +90,7 @@ function TaskRow({ task, t, onToggle, onUpdate, onDelete, onMoveUp, onMoveDown, 
             onChange={e => setDraft(d => ({ ...d, title: e.target.value }))}
             onKeyDown={e => { if (e.key === "Enter") save(); if (e.key === "Escape") setEditing(false); }} />
           <div className="task-editor-row">
-            <input type="time" aria-label={t.time} value={draft.start_time}
-              onChange={e => setDraft(d => ({ ...d, start_time: e.target.value }))} />
+            <TimeSelect label={t.time} value={draft.start_time} onChange={v => setDraft(d => ({ ...d, start_time: v }))} />
             <select aria-label={t.period} value={draft.start_time ? getPeriodForTime(draft.start_time) : draft.period}
               disabled={!!draft.start_time}
               onChange={e => setDraft(d => ({ ...d, period: e.target.value }))}>
@@ -262,7 +262,7 @@ export default function TasksPage({
             <input id="task-add-input" value={title} maxLength={300} placeholder={t.addPlaceholder}
               onChange={e => setTitle(e.target.value)} />
             <div className="task-add-row">
-              <input type="time" aria-label={t.time} value={time} onChange={e => setTime(e.target.value)} />
+              <TimeSelect label={t.time} value={time} onChange={setTime} />
               <select aria-label={t.period} value={time ? getPeriodForTime(time) : period} disabled={!!time}
                 onChange={e => setPeriod(e.target.value)}>
                 {TASK_PERIODS.map(p => <option key={p} value={p}>{t[p]}</option>)}

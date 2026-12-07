@@ -6,6 +6,7 @@ import TasksPage from "./TasksPage";
 import DeadlineList, { TodayHero } from "./DeadlineList";
 import ImportModal from "./ImportModal";
 import Icon from "./Icons";
+import TimeSelect from "./TimeSelect";
 import CalendarSync from "./CalendarSync";
 import SubjectPicker from "./SubjectPicker";
 import "./shell.css";
@@ -2340,9 +2341,7 @@ export default function App() {
                 onChange={e => setTransferForm(f => ({ ...f, location: e.target.value }))}
                 style={{ width:"100%", padding:"7px 10px", borderRadius:"7px", border:"1px solid var(--border)", marginBottom:"8px", fontSize:"13px" }} />
               <div style={{ display:"flex", gap:"6px", marginBottom:"8px" }}>
-                <input type="time" value={transferForm.time}
-                  onChange={e => setTransferForm(f => ({ ...f, time: e.target.value }))}
-                  style={{ flex:1, padding:"7px 10px", borderRadius:"7px", border:"1px solid var(--border)", fontSize:"13px" }} />
+                <TimeSelect value={transferForm.time} onChange={time => setTransferForm(f => ({ ...f, time }))} />
                 {isMidnight(transferForm.time) && <span style={{ fontSize:"11px", color:"#ea580c", alignSelf:"center" }}>⚠️ {T.midnightTransfer}</span>}
               </div>
               <div style={{ display:"flex", gap:"8px" }}>
@@ -2517,8 +2516,7 @@ export default function App() {
                           onChange={e => setForm(f => ({ ...f, date: e.target.value }))} />
                       </label>
                       <div className="time-row">
-                        <input type="time" value={form.time}
-                          onChange={e => setForm(f => ({ ...f, time: e.target.value }))} />
+                        <TimeSelect value={form.time} onChange={time => setForm(f => ({ ...f, time }))} label={lang === "zh" ? "时间" : "Time"} />
                         {isMidnight(form.time) && (
                           <span className="midnight-warn">{T.midnight}</span>
                         )}
