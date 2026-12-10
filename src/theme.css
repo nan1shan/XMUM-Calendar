@@ -698,59 +698,41 @@ tr.is-current-week td:first-child { box-shadow: inset 4px 0 0 var(--accent); }
 .task-add-row .time-select, .task-editor-row .time-select { flex: 0 0 auto; }
 .save-btn { background: var(--grad) !important; border: 0 !important; border-radius: 14px !important; box-shadow: 0 8px 20px -8px rgba(91,91,247,.7); }
 
-/* wheel time picker */
+/* inline wheel time picker */
 .time-select { display: inline-flex; align-items: center; gap: 6px; }
 .time-button {
-  min-width: 92px; height: 40px; padding: 0 14px;
-  border: 1px solid var(--border); border-radius: 12px; background: rgba(15,18,38,.03);
-  font: 700 16px/1 var(--font); font-variant-numeric: tabular-nums; color: var(--text); cursor: pointer;
+  height: 40px; padding: 0 14px;
+  border: 1px dashed var(--border); border-radius: 12px; background: rgba(15,18,38,.03);
+  font: 700 14px/1 var(--font); color: var(--text-muted); cursor: pointer;
 }
-.time-button.is-empty { color: var(--text-faint); }
-.time-sheet-overlay {
-  position: fixed; inset: 0; z-index: 400;
-  display: flex; align-items: flex-end; justify-content: center;
-  background: rgba(11,13,23,.35); backdrop-filter: blur(4px);
-  animation: fade .15s ease;
+.time-button:hover { border-color: var(--accent); color: var(--accent); }
+.time-inline {
+  padding: 0 6px; border: 1px solid var(--border); border-radius: 14px; background: rgba(15,18,38,.03);
 }
-@keyframes fade { from { opacity: 0; } }
-.time-sheet {
-  width: min(420px, 100%); margin: 0 auto;
-  padding: 14px 16px calc(18px + env(safe-area-inset-bottom));
-  border-radius: 26px 26px 0 0; background: #fff;
-  box-shadow: 0 -20px 50px -20px rgba(11,13,23,.5);
-  animation: sheet-up .25s var(--ease);
-}
-@media (min-width: 901px) { .time-sheet-overlay { align-items: center; } .time-sheet { border-radius: 26px; } }
-@keyframes sheet-up { from { transform: translateY(40px); opacity: 0; } }
-.time-sheet-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
-.time-sheet-head strong { font-size: 22px; font-weight: 850; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
-.time-wheels { display: flex; align-items: center; justify-content: center; gap: 10px; }
-.time-wheels .time-colon { font-size: 26px; }
-.wheel { position: relative; width: 96px; height: 200px; outline: none; }
+.time-inline .time-colon { font-size: 18px; font-weight: 800; color: var(--text-muted); }
+.wheel { position: relative; width: 48px; height: 102px; outline: none; }
 .wheel-scroll {
-  height: 100%; overflow-y: scroll; scroll-snap-type: y mandatory; scrollbar-width: none;
-  mask-image: linear-gradient(180deg, transparent, #000 30%, #000 70%, transparent);
-  -webkit-mask-image: linear-gradient(180deg, transparent, #000 30%, #000 70%, transparent);
+  height: 100%; overflow-y: scroll; scroll-snap-type: y mandatory; scrollbar-width: none; overscroll-behavior: contain;
+  mask-image: linear-gradient(180deg, transparent, #000 35%, #000 65%, transparent);
+  -webkit-mask-image: linear-gradient(180deg, transparent, #000 35%, #000 65%, transparent);
 }
 .wheel-scroll::-webkit-scrollbar { display: none; }
-.wheel-pad { height: 80px; }
+.wheel-pad { height: 34px; }
 .wheel-item {
-  height: 40px; display: grid; place-items: center; scroll-snap-align: center;
-  font-size: 22px; font-weight: 700; color: var(--text-faint); font-variant-numeric: tabular-nums; cursor: pointer;
-  transition: color .15s, transform .15s;
+  height: 34px; display: grid; place-items: center; scroll-snap-align: center;
+  font-size: 17px; font-weight: 700; color: var(--text-faint); font-variant-numeric: tabular-nums; cursor: pointer;
 }
-.wheel-item.is-current { color: var(--text); font-weight: 850; transform: scale(1.12); }
-.wheel-gap { height: 40px; position: relative; }
-.wheel-gap::after { content: ""; position: absolute; left: 30%; right: 30%; top: 50%; border-top: 2px dotted rgba(15,18,38,.15); }
+.wheel-item.is-current { color: var(--text); font-weight: 850; }
+.wheel-gap { height: 34px; position: relative; }
+.wheel-gap::after { content: ""; position: absolute; left: 25%; right: 25%; top: 50%; border-top: 2px dotted rgba(15,18,38,.18); }
 .wheel-lens {
-  position: absolute; left: 0; right: 0; top: 80px; height: 40px; pointer-events: none;
-  border-radius: 12px; background: rgba(91,91,247,.08); border: 1px solid rgba(91,91,247,.18);
+  position: absolute; left: 2px; right: 2px; top: 34px; height: 34px; pointer-events: none;
+  border-radius: 9px; background: rgba(91,91,247,.08); border: 1px solid rgba(91,91,247,.2);
 }
 .wheel:focus-visible .wheel-lens { box-shadow: 0 0 0 3px rgba(91,91,247,.25); }
-.time-quick { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
-.time-quick button {
-  padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; background: #fff;
-  font: 700 13px var(--font); color: var(--text-sub); cursor: pointer; font-variant-numeric: tabular-nums;
+.time-clear {
+  width: 28px; height: 28px; border: 0; border-radius: 50%;
+  background: rgba(15,18,38,.06); color: var(--text-muted); font-size: 15px; cursor: pointer;
 }
-.time-quick button:hover { border-color: var(--accent); color: var(--accent); }
-.time-sheet .time-sheet-head .btn { flex: 0 0 auto !important; min-width: 76px; width: auto; }
+.task-add-row .time-select, .task-editor-row .time-select { flex: 0 0 auto !important; }
+.time-row .time-select { align-self: flex-start; }

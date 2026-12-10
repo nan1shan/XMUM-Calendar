@@ -1,9 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
-// Looping wheel time picker. The wheel repeats forever, but a blank gap sits between
-// the last and first value (59 ▸ gap ▸ 00) so the wrap point is easy to see.
-const ITEM = 40;
+// Inline looping wheel time picker, scrolled in place. The wheel repeats forever, but a
+// blank gap row sits between the last and first value (59 ▸ gap ▸ 00) so the wrap is visible.
+const ITEM = 34;
 const COPIES = 5;
 const MID = Math.floor(COPIES / 2);
 const pad = n => String(n).padStart(2, "0");
@@ -11,28 +10,36 @@ const pad = n => String(n).padStart(2, "0");
 function Wheel({ count, value, onChange, label }) {
   const ref = useRef(null);
   const timer = useRef(null);
+  const shown = useRef(value);
   const rowsPerCopy = count + 1; // values + one gap row
   const topOf = (c, v) => (c * rowsPerCopy + v) * ITEM;
 
   useLayoutEffect(() => {
     if (ref.current) ref.current.scrollTop = topOf(MID, value);
-    // only on mount: later changes come from scrolling
+    // only on mount; outside changes are handled below
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // value changed from outside (form reset, quick pick): move the wheel to it
+  useEffect(() => {
+    if (value !== shown.current && ref.current) {
+      shown.current = value;
+      ref.current.scrollTop = topOf(MID, value);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
 
   function settle() {
     const el = ref.current;
     if (!el) return;
     let r = Math.round(el.scrollTop / ITEM);
-    if (r % rowsPerCopy === count) r += 1; // landed on the gap: move to the next 00
+    if (r % rowsPerCopy === count) r += 1; // landed on the gap: go on to 00
     const v = r % rowsPerCopy;
     const c = Math.floor(r / rowsPerCopy);
     const target = topOf(MID, v);
-    if (c !== MID || Math.abs(el.scrollTop - target) > 1) {
-      if (c === MID) el.scrollTo({ top: target, behavior: "smooth" });
-      else el.scrollTop = target; // jump to the same value in the middle copy: invisible
-    }
-    if (v !== value) onChange(v);
+    if (c !== MID) el.scrollTop = target; // same value in the middle copy: no visible jump
+    else if (Math.abs(el.scrollTop - target) > 1) el.scrollTo({ top: target, behavior: "smooth" });
+    if (v !== shown.current) { shown.current = v; onChange(v); }
   }
 
   function onScroll() {
@@ -43,8 +50,7 @@ function Wheel({ count, value, onChange, label }) {
   useEffect(() => () => clearTimeout(timer.current), []);
 
   function step(dir) {
-    const el = ref.current;
-    if (el) el.scrollBy({ top: dir * ITEM, behavior: "smooth" });
+    ref.current?.scrollBy({ top: dir * ITEM, behavior: "smooth" });
   }
 
   const rows = [];
@@ -59,8 +65,11 @@ function Wheel({ count, value, onChange, label }) {
   }
 
   return (
-    <div className="wheel" role="listbox" aria-label={label} tabIndex={0}
-      onKeyDown={e => { if (e.key === "ArrowDown") { e.preventDefault(); step(1); } if (e.key === "ArrowUp") { e.preventDefault(); step(-1); } }}>
+    <div className="wheel" role="spinbutton" aria-label={label} aria-valuenow={value} aria-valuemin={0} aria-valuemax={count - 1} tabIndex={0}
+      onKeyDown={e => {
+        if (e.key === "ArrowDown") { e.preventDefault(); step(1); }
+        if (e.key === "ArrowUp") { e.preventDefault(); step(-1); }
+      }}>
       <div className="wheel-scroll" ref={ref} onScroll={onScroll}>
         <div className="wheel-pad" />
         {rows}
@@ -72,56 +81,25 @@ function Wheel({ count, value, onChange, label }) {
 }
 
 export default function TimeSelect({ value, onChange, allowEmpty = true, label = "时间", className = "" }) {
-  const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState({ h: 0, m: 0 });
-
-  function openPicker() {
-    if (value) {
-      const [h, m] = value.split(":").map(Number);
-      setDraft({ h, m });
-    } else {
-      setDraft({ h: new Date().getHours(), m: 0 });
-    }
-    setOpen(true);
-  }
-
-  function confirm() {
-    onChange(`${pad(draft.h)}:${pad(draft.m)}`);
-    setOpen(false);
-  }
-
-  return (
-    <>
+  if (!value) {
+    return (
       <div className={`time-select ${className}`}>
-        <button type="button" className={`time-button ${value ? "" : "is-empty"}`} aria-label={label} onClick={openPicker}>
-          {value || "--:--"}
+        <button type="button" className="time-button is-empty" aria-label={label}
+          onClick={() => onChange(`${pad(new Date().getHours())}:00`)}>
+          + {label}
         </button>
-        {allowEmpty && value && (
-          <button type="button" className="time-clear" aria-label="清除时间" onClick={() => onChange("")}>×</button>
-        )}
       </div>
-      {open && createPortal(
-        <div className="time-sheet-overlay" onClick={e => { if (e.target === e.currentTarget) setOpen(false); }}>
-          <div className="time-sheet" role="dialog" aria-label={label}>
-            <div className="time-sheet-head">
-              <button type="button" className="btn btn-small" onClick={() => setOpen(false)}>取消</button>
-              <strong>{pad(draft.h)}:{pad(draft.m)}</strong>
-              <button type="button" className="btn btn-small btn-primary" onClick={confirm}>完成</button>
-            </div>
-            <div className="time-wheels">
-              <Wheel count={24} value={draft.h} label="小时" onChange={h => setDraft(d => ({ ...d, h }))} />
-              <span className="time-colon">:</span>
-              <Wheel count={60} value={draft.m} label="分钟" onChange={m => setDraft(d => ({ ...d, m }))} />
-            </div>
-            <div className="time-quick">
-              {["09:00", "12:00", "14:00", "17:00", "23:59"].map(q => (
-                <button key={q} type="button" onClick={() => { onChange(q); setOpen(false); }}>{q}</button>
-              ))}
-            </div>
-          </div>
-        </div>,
-        document.body
+    );
+  }
+  const [h, m] = value.split(":").map(Number);
+  return (
+    <div className={`time-select time-inline ${className}`} role="group" aria-label={label}>
+      <Wheel count={24} value={h} label={`${label} 小时`} onChange={nh => onChange(`${pad(nh)}:${pad(m)}`)} />
+      <span className="time-colon">:</span>
+      <Wheel count={60} value={m} label={`${label} 分钟`} onChange={nm => onChange(`${pad(h)}:${pad(nm)}`)} />
+      {allowEmpty && (
+        <button type="button" className="time-clear" aria-label="清除时间" onClick={() => onChange("")}>×</button>
       )}
-    </>
+    </div>
   );
 }
