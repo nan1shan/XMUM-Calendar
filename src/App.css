@@ -1544,7 +1544,7 @@ a {
 
 .calendar-modal {
   width: min(1100px, 94vw);
-  height: min(760px, 88vh);
+  height: 92vh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1627,14 +1627,42 @@ a {
   overflow: auto;
   background: #f8fafc;
   padding: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
+/* Default: the whole calendar fits in the modal; click to zoom to full width and scroll. */
 .calendar-image {
   display: block;
-  width: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
   height: auto;
+  object-fit: contain;
   border-radius: 10px;
   background: #ffffff;
+  cursor: zoom-in;
+}
+
+.calendar-image-wrap.zoomed {
+  display: block;
+}
+
+.calendar-image-wrap.zoomed .calendar-image {
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  cursor: zoom-out;
+}
+
+.calendar-zoom-hint {
+  flex-shrink: 0;
+  padding: 6px 12px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-muted);
+  border-top: 1px solid var(--border);
 }
 
 .timetable-modal-header {
@@ -1906,7 +1934,7 @@ a {
 
   .calendar-modal {
     width: 96vw;
-    height: 86vh;
+    height: 90vh;
     border-radius: 14px;
   }
 

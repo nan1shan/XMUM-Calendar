@@ -628,7 +628,8 @@ export default function App() {
   const [showInbox, setShowInbox] = useState(false);
   const [showCalendar, setShowCalendar] = useState(false);
   const [showTimetable, setShowTimetable] = useState(false);
-  const [calendarYear, setCalendarYear] = useState("2026");
+  const [calendarYear, setCalendarYear] = useState(() => (new Date().getFullYear() >= 2027 ? "2027" : "2026"));
+  const [calendarZoom, setCalendarZoom] = useState(false);
   const [inboxItems, setInboxItems] = useState([]);
   const [plannerTasks, setPlannerTasks] = useState([]);
   const [plannerLoadedUserId, setPlannerLoadedUserId] = useState(null);
@@ -1894,7 +1895,7 @@ export default function App() {
                 {["2026", "2027"].map(y => (
                   <button
                     key={y}
-                    onClick={() => setCalendarYear(y)}
+                    onClick={() => { setCalendarYear(y); setCalendarZoom(false); }}
                     className={calendarYear === y ? "calendar-year active" : "calendar-year"}
                   >
                     {y}
@@ -1919,12 +1920,18 @@ export default function App() {
               </div>
             </div>
 
-            <div className="calendar-image-wrap">
+            <div className={calendarZoom ? "calendar-image-wrap zoomed" : "calendar-image-wrap"}>
               <img
                 src={`/calendar-${calendarYear}.jpg`}
                 alt={`Academic Calendar ${calendarYear}`}
                 className="calendar-image"
+                onClick={() => setCalendarZoom(z => !z)}
               />
+            </div>
+            <div className="calendar-zoom-hint">
+              {calendarZoom
+                ? (lang === "zh" ? "点图片缩回整张" : "Tap the image to fit")
+                : (lang === "zh" ? "点图片放大看细节" : "Tap the image to zoom in")}
             </div>
           </div>
         </div>
