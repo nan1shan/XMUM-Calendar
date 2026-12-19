@@ -268,6 +268,48 @@ const SEMESTERS = [
       "2027-01-22"
     ],
   },
+  {
+    id: "2027-Feb",
+    label: "2027/02",
+    start: "2027-02-15",
+    totalWeeks: 6,
+    specialRanges: [
+      { start: "2027-03-22", end: "2027-03-26", type: "exam" },
+    ],
+    holidays: [
+      "2027-02-06", "2027-02-07", "2027-02-08",
+      "2027-02-24", "2027-03-10", "2027-03-11"
+    ],
+  },
+  {
+    id: "2027-Apr",
+    label: "2027/04",
+    start: "2027-03-29",
+    totalWeeks: 17,
+    specialRanges: [
+      { start: "2027-07-05", end: "2027-07-11", type: "revision" },
+      { start: "2027-07-12", end: "2027-07-23", type: "exam" },
+    ],
+    holidays: [
+      "2027-05-01", "2027-05-17", "2027-05-20",
+      "2027-06-06", "2027-06-07"
+    ],
+  },
+  {
+    id: "2027-Sep",
+    label: "2027/09",
+    start: "2027-09-20",
+    totalWeeks: 17,
+    specialRanges: [
+      { start: "2027-12-27", end: "2028-01-02", type: "revision" },
+      { start: "2028-01-03", end: "2028-01-14", type: "exam" },
+    ],
+    holidays: [
+      "2027-09-16", "2027-10-28", "2027-12-11",
+      "2027-12-25", "2028-01-01",
+      "2028-01-26", "2028-01-27"
+    ],
+  },
 ];
 
 const EVENT_TYPES = [
@@ -1366,7 +1408,11 @@ export default function App() {
 
   function getWeekEventKey(sid, weekLabel) { return `WEEK:${sid}:${weekLabel}`; }
   function getEventsForWeek(weekLabel) { return events.filter(e => e.date === getWeekEventKey(semId, weekLabel)); }
-  function getEventsForDate(d) { return events.filter(e => e.date === d); }
+  // Same-day deadlines in time order; ones without a time go last. Re-sorts on every edit since it runs at render.
+  function getEventsForDate(d) {
+    return events.filter(e => e.date === d)
+      .sort((a, b) => (a.time ? 0 : 1) - (b.time ? 0 : 1) || (a.time || "").localeCompare(b.time || ""));
+  }
   function getAllTypes() { return EVENT_TYPES; }
   function getTypeInfo(tid) { return getAllTypes().find(t => t.id === tid) || EVENT_TYPES[EVENT_TYPES.length - 1]; }
   function getTypesForDate(date) {
@@ -1845,7 +1891,7 @@ export default function App() {
               </div>
 
               <div className="calendar-modal-actions">
-                {["2026"].map(y => (
+                {["2026", "2027"].map(y => (
                   <button
                     key={y}
                     onClick={() => setCalendarYear(y)}
