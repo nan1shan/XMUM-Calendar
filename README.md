@@ -60,6 +60,7 @@
   - 时间在 00:00 到 05:59 之间的，会提示「凌晨截止，前一晚做完」。比如 Moodle 写 12.21 00:00 截止，其实 12.20 晚上就要交。
 - 拉到底点「**再看 2 周**」可以看更远。
 - 左上角可以切到**学期**视图：整个学期按周一行排开，打开时自动跳到今天所在的那一周。
+- 右上角的**奖杯（通关）**：一门课这学期真的全部结束了，点「通关」并确认，点亮它的奖杯。日历上的事项全勾完**不会**自动通关，因为后面可能还有没公布的任务；点错了可以取消。
 
 #### 2. 每日任务
 
@@ -268,6 +269,7 @@ npm run build
    - `20261016_daily_planner_tasks.sql`
    - `20261205_unified_daily_tasks.sql`
    - `20261205_calendar_feed.sql`
+   - `20261227_course_cleared.sql`
 3. 把仓库导入 Vercel 直接部署，不需要配环境变量。
 4. Supabase 免费项目 7 天没人用会暂停。`.github/workflows/keep-alive.yml` 每 5 天访问一次防止暂停，需要在仓库 Settings → Secrets 里加 `SUPABASE_URL` 和 `SUPABASE_ANON_KEY`。
 
@@ -278,6 +280,7 @@ npm run build
 | `src/App.jsx` | 主界面、表单、设置 |
 | `src/DeadlineList.jsx` | DDL 总览（今天卡片 + 时间轴） |
 | `src/TasksPage.jsx` | 每日任务 |
+| `src/CourseClearModal.jsx` | 学期通关（手动确认单科结束） |
 | `src/ImportModal.jsx` | 导入 / 导出窗口 |
 | `src/quickParse.js` | 快速输入的关键词解析 |
 | `src/importParser.js` | JSON 解析、修改 / 删除匹配、AI 提示词 |
@@ -318,6 +321,7 @@ XMUM teaching weeks (Week 1, REV, EXAM) and public holidays are built in.
 - **Next 14 days** is a timeline. The number on the right is days left (orange within 3 days, red within 1). Tap the circle to mark done; tap the card to open that day.
 - Anything due between 00:00 and 05:59 is flagged "finish the night before".
 - **Semester** view shows the whole term by week and opens at the current week.
+- **Cleared** (trophy, top right): mark a course as finished for the semester. You confirm it yourself; ticking every deadline never does it automatically, since more work may still be announced.
 
 **Daily tasks**
 

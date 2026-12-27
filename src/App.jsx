@@ -9,6 +9,8 @@ import Icon from "./Icons";
 import TimeSelect from "./TimeSelect";
 import CalendarSync from "./CalendarSync";
 import SubjectPicker from "./SubjectPicker";
+import CourseClearModal from "./CourseClearModal";
+import { getCourseProgress, getSubjectKey } from "./courseClear";
 import "./shell.css";
 import "./theme.css";
 import { createDailyPlannerTask, deleteDailyPlannerTask, fetchDailyPlannerTasks, updateDailyPlannerTask, updateDailyPlannerTaskOrder } from "./dailyPlannerApi";
@@ -352,10 +354,8 @@ const CUSTOM_SUBJECT_COLORS = [
 
 const COURSE_SUBJECT_LIMIT = 40;
 const CUSTOM_SUBJECT_LIMIT = 40;
-
-function getSubjectKey(label) {
-  return (label || "").trim().replace(/\s+/g, " ").toLowerCase();
-}
+// "*" so courses still load on a database that has not run 20261227_course_cleared.sql yet.
+const SUBJECT_COLUMNS = "*";
 
 function normalizeSubjectLabel(label) {
   return (label || "").trim().replace(/\s+/g, " ");
@@ -394,6 +394,7 @@ function sanitizeSubjects(rawSubjects) {
       kind,
       label,
       color: item.color || palette[counts[kind] % palette.length],
+      cleared_at: item.cleared_at || null,
     });
 
     counts[kind] += 1;
@@ -405,7 +406,7 @@ function sanitizeSubjects(rawSubjects) {
 async function fetchSemesterSubjects(userId, semId) {
   const { data, error } = await supabase
     .from("user_labels")
-    .select("id, kind, label, color, created_at")
+    .select(SUBJECT_COLUMNS)
     .eq("user_id", userId)
     .eq("semester_id", semId)
     .order("created_at", { ascending: true });
@@ -428,7 +429,7 @@ async function insertSemesterSubject(userId, semId, subject) {
       label: subject.label,
       color: subject.color,
     })
-    .select("id, kind, label, color, created_at")
+    .select(SUBJECT_COLUMNS)
     .single();
 
   if (error) {
@@ -453,7 +454,7 @@ async function insertSemesterSubjects(userId, semId, subjects) {
   const { data, error } = await supabase
     .from("user_labels")
     .insert(payload)
-    .select("id, kind, label, color, created_at");
+    .select(SUBJECT_COLUMNS);
 
   if (error) {
     console.error("Failed to insert user labels:", error);
@@ -482,7 +483,7 @@ async function updateSemesterSubjectColor(id, color) {
     .from("user_labels")
     .update({ color })
     .eq("id", id)
-    .select("id, kind, label, color, created_at")
+    .select(SUBJECT_COLUMNS)
     .single();
 
   if (error) {
@@ -493,6 +494,19 @@ async function updateSemesterSubjectColor(id, color) {
   return sanitizeSubjects([data])[0] || null;
 }
 
+// Returns "ok", "missing-column" (migration not applied) or "error".
+async function saveSubjectCleared(id, clearedAt) {
+  const { error } = await supabase
+    .from("user_labels")
+    .update({ cleared_at: clearedAt })
+    .eq("id", id)
+    .select("id")
+    .single();
+
+  if (!error) return "ok";
+  console.error("Failed to update course cleared state:", error);
+  return error.code === "PGRST204" ? "missing-column" : "error";
+}
 
 function addDays(dateStr, days) {
   const [year, month, day] = dateStr.split("-").map(Number);
@@ -656,6 +670,7 @@ export default function App() {
     toastTimer.current = setTimeout(() => setToast(null), 1800);
   }
   const [showSettings, setShowSettings] = useState(false);
+  const [showCleared, setShowCleared] = useState(false);
 
   const T = LANG[lang];
   const plannerLoading = Boolean(user && plannerLoadedUserId !== user.id);
@@ -773,8 +788,8 @@ export default function App() {
     supabase.from("events")
       .select("id,date,type,course,title,location,time,done")
       .eq("user_id", user.id)
-      .or(`date.gte.${sem_.start},date.like.WEEK:${semId}:%`)
-      .lte("date", semEnd)
+      // The end date must stay inside the and(): "WEEK:..." sorts after any date, so a separate .lte() drops those rows.
+      .or(`and(date.gte.${sem_.start},date.lte.${semEnd}),date.like.WEEK:${semId}:%`)
       .then(({ data }) => {
         const filtered = (data || []).filter(e =>
           e.date.startsWith(`WEEK:${semId}:`) ||
@@ -1347,6 +1362,15 @@ export default function App() {
     );
   }
 
+  async function setSubjectCleared(id, cleared) {
+    const clearedAt = cleared ? new Date().toISOString() : null;
+    const result = await saveSubjectCleared(id, clearedAt);
+    if (result === "ok") {
+      setSubjects(current => current.map(item => item.id === id ? { ...item, cleared_at: clearedAt } : item));
+    }
+    return result;
+  }
+
   function getSubjectInfo(label) {
     const key = getSubjectKey(label);
     return subjects.find(item => getSubjectKey(item.label) === key) || null;
@@ -1378,6 +1402,8 @@ export default function App() {
   }
 
   const sem = SEMESTERS.find(s => s.id === semId) || SEMESTERS[0];
+  const courseProgress = getCourseProgress(subjects, events);
+  const clearedCount = courseProgress.filter(course => course.clearedAt).length;
   const dayLabels  = startDay === "Mon" ? DAYS_MON : DAYS_SUN;
   const weekendCols = startDay === "Mon" ? WEEKENDS_MON : WEEKENDS_SUN;
 
@@ -1721,6 +1747,16 @@ export default function App() {
             <button className="btn btn-block btn-danger" onClick={() => supabase.auth.signOut()}>{T.signOut}</button>
           </div>
         </div>
+      )}
+
+      {showCleared && (
+        <CourseClearModal
+          courses={courseProgress}
+          semesterLabel={sem.label}
+          lang={lang}
+          onSetCleared={setSubjectCleared}
+          onClose={() => setShowCleared(false)}
+        />
       )}
 
       {showSubjects && (
@@ -2134,6 +2170,11 @@ export default function App() {
             <span><i style={{ background: "#f97316" }} />{T.countdown1d}</span>
             <span><i style={{ background: "#22c55e" }} />{T.countdown3d}</span>
           </div>
+        )}
+        {courseProgress.length > 0 && (
+          <button type="button" className={`clear-entry ${clearedCount ? "has-cleared" : ""}`} onClick={() => setShowCleared(true)}>
+            <Icon name="trophy" size={17} />{lang === "zh" ? "通关" : "Cleared"} <b>{clearedCount}/{courseProgress.length}</b>
+          </button>
         )}
       </div>
       <div className={`main ${panelOpen || selectedWeek ? "panel-open" : "panel-closed"} ${ddlView === "list" ? "is-list" : "is-grid"}`}>
