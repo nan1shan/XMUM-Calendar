@@ -4,8 +4,12 @@ import {
   formatTaskTime,
   getCarryOverTasks,
   getCompletionCounts,
-  getDaysUntil,
+  getDisplayDate,
+  getDisplayDays,
+  getNightText,
   getPeriodForTime,
+  isDatedEvent,
+  sortByDue,
   sortDayTasks,
   TASK_PERIODS,
 } from "./dailyPlannerUtils";
@@ -28,6 +32,7 @@ const copy = {
     error: "任务数据暂时无法使用。如果刚升级，请先在 Supabase 执行 20261205_unified_daily_tasks.sql。",
     weekday: ["周日", "周一", "周二", "周三", "周四", "周五", "周六"],
     dueIn: n => n === 0 ? "今天截止" : n === 1 ? "明天截止" : `${n} 天后截止`,
+    dueNight: text => `${text} 截止`,
     linked: "关联",
   },
   en: {
@@ -43,6 +48,7 @@ const copy = {
     error: "Tasks are unavailable. After upgrading, run 20261205_unified_daily_tasks.sql in Supabase first.",
     weekday: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
     dueIn: n => n === 0 ? "Due today" : n === 1 ? "Due tomorrow" : `Due in ${n} days`,
+    dueNight: text => `Due ${text}`,
     linked: "For",
   },
 };
@@ -148,9 +154,11 @@ export default function TasksPage({
   const pool = sortDayTasks(tasks.filter(task => !task.task_date));
   const carryOver = date === today ? getCarryOverTasks(tasks, today) : [];
   const counts = getCompletionCounts(dayTasks);
-  const dueSoon = events
-    .filter(ev => !ev.done && ev.date && !ev.date.startsWith("WEEK:") && ev.date >= date && ev.date <= addLocalDays(date, 3))
-    .sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")));
+  const openEvents = events.filter(ev => !ev.done && isDatedEvent(ev));
+  const dueSoon = sortByDue(openEvents.filter(ev => {
+    const day = getDisplayDate(ev, today);
+    return day >= date && day <= addLocalDays(date, 3);
+  }));
 
   function linkedInfo(task) {
     if (!task.event_id) return null;
@@ -222,7 +230,7 @@ export default function TasksPage({
           const parts = dayParts(day, lang);
           const dayList = tasks.filter(task => task.task_date === day);
           const c = getCompletionCounts(dayList);
-          const hasDue = events.some(ev => !ev.done && ev.date === day);
+          const hasDue = openEvents.some(ev => getDisplayDate(ev, today) === day);
           return (
             <button key={day} type="button" role="tab" aria-selected={day === date}
               className={`date-chip ${day === date ? "is-active" : ""} ${day === today ? "is-today" : ""}`}
@@ -312,13 +320,14 @@ export default function TasksPage({
             {dueSoon.length === 0 ? <p className="muted">{t.noDue}</p> : (
               <ul className="due-mini">
                 {dueSoon.map(ev => {
-                  const n = getDaysUntil(ev.date, today);
+                  const night = getNightText(ev, today, lang);
+                  const due = night ? t.dueNight(night) : `${t.dueIn(getDisplayDays(ev, today))}${ev.time ? ` ${ev.time}` : ""}`;
                   return (
                     <li key={ev.id} style={{ "--event-color": getVisualColor(ev) }}>
                       <div>
                         <span className="type-tag">{getTypeInfo(ev.type).label}</span>
                         <strong>{ev.title}</strong>
-                        <small>{ev.course} · {t.dueIn(n)}{ev.time ? ` ${ev.time}` : ""}</small>
+                        <small>{ev.course} · {due}</small>
                       </div>
                       <button type="button" className="btn btn-small" onClick={() => planFor(ev)}>{t.split}</button>
                     </li>

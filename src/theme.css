@@ -782,3 +782,37 @@ tr.is-current-week td:first-child { box-shadow: inset 4px 0 0 var(--accent); }
 @media (prefers-reduced-motion: reduce) {
   .clear-row.is-new .clear-medal { animation: none; }
 }
+
+/* ── After-midnight deadlines ────────────────────────── */
+
+/* Corner mark on the evening before; absolute, so it never adds height to the cell. */
+.night-badge {
+  position: absolute; right: 3px; bottom: 3px; z-index: 1;
+  display: inline-flex; align-items: center; height: 16px; padding: 0 5px;
+  border-radius: 999px; background: #e9eaf2; color: var(--text-sub);
+  font-size: 9px; font-weight: 850; line-height: 1; white-space: nowrap;
+}
+.night-badge.is-today { background: var(--danger); color: #fff; }
+/* Keep event text clear of the mark. */
+.has-night .cell-event-line + .cell-event-line,
+.has-night .cell-event-more,
+.has-night .calendar-planner-progress ~ .cell-events-preview .cell-event-line { margin-right: 28px; }
+.panel-night { border-color: #fecdd3; background: var(--danger-soft); }
+
+.hero-tonight {
+  display: grid; gap: 6px; max-height: 190px; margin: 4px 0 0; padding: 0; overflow-y: auto; list-style: none;
+  overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.3) transparent;
+}
+.hero-tonight li {
+  display: flex; align-items: center; gap: 10px; min-width: 0; padding: 8px 12px;
+  border-radius: 14px; background: rgba(255,255,255,.09);
+}
+.hero-tonight i { flex-shrink: 0; width: 8px; height: 8px; border-radius: 50%; background: var(--event-color); }
+.hero-tonight span { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.hero-tonight small { font-size: 11.5px; font-weight: 700; color: rgba(255,255,255,.6); overflow-wrap: anywhere; }
+.hero-tonight strong { font-size: 15px; font-weight: 750; line-height: 1.3; overflow-wrap: anywhere; }
+.hero-tonight time { flex-shrink: 0; font-size: 13px; font-weight: 750; font-variant-numeric: tabular-nums; }
+
+.sync-steps ol { margin: 4px 0 8px; padding-left: 20px; }
+.sync-steps li { margin-bottom: 3px; }
+.sync-steps p { margin-top: 8px; }

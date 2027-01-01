@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildCalendar, eventToVevent, taskToVevent, foldLine, escapeText } from "./ics.js";
+import { buildCalendar, eventToVevent, taskToVevent, foldLine, escapeText, itemFingerprint } from "./ics.js";
 
 const stamp = "20261205T000000Z";
 
@@ -33,10 +33,49 @@ test("deadline alerts at 21:00 the evening before", () => {
   assert.match(v, /SUMMARY:DDL · DB Milestone/);
 });
 
-test("after-midnight deadline alerts two evenings before its calendar date", () => {
-  // due 12/6 02:00 → effectively 12/5 → alert 12/4 21:00 = 29h earlier
-  const v = eventToVevent({ id: 3, date: "2026-12-06", time: "02:00", title: "Slides" }, stamp).join("\n");
-  assert.match(v, /TRIGGER:-PT1740M/);
+// When each alert goes off, in Malaysia time.
+function alertTimes(ev) {
+  const lines = eventToVevent({ id: 1, title: "x", ...ev }, stamp);
+  const [, y, mo, d, h, mi] = lines.find(l => l.startsWith("DTSTART:")).match(/(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)/).map(Number);
+  return lines.filter(l => l.startsWith("TRIGGER:")).map(l => {
+    const minutes = Number(l.match(/^TRIGGER:-PT(\d+)M$/)[1]);
+    return new Date(Date.UTC(y, mo - 1, d, h + 8, mi - minutes)).toISOString().slice(0, 16).replace("T", " ");
+  });
+}
+
+test("after-midnight deadline alerts the evening before its effective day, then at 12:00 and 20:00 that day", () => {
+  const expected = ["2026-12-30 21:00", "2026-12-31 12:00", "2026-12-31 20:00"];
+  assert.deepEqual(alertTimes({ date: "2027-01-01", time: "00:00", type: "asm" }), expected);
+  assert.deepEqual(alertTimes({ date: "2027-01-01", time: "05:59", type: "project" }), expected);
+});
+
+test("06:00 and no-time deadlines keep the single 21:00 alert", () => {
+  assert.deepEqual(alertTimes({ date: "2027-01-01", time: "06:00", type: "asm" }), ["2026-12-31 21:00"]);
+  assert.deepEqual(alertTimes({ date: "2027-01-01", time: "", type: "asm" }), ["2026-12-31 21:00"]);
+});
+
+test("exam, midterm, quiz and presentation also alert 30 minutes before the start", () => {
+  for (const type of ["exam", "midterm", "quiz", "pre"]) {
+    assert.deepEqual(alertTimes({ date: "2027-01-01", time: "10:00", type }), ["2026-12-31 21:00", "2027-01-01 09:30"]);
+    assert.deepEqual(alertTimes({ date: "2027-01-01", time: "06:00", type }), ["2026-12-31 21:00", "2027-01-01 05:30"]);
+    assert.deepEqual(alertTimes({ date: "2027-01-01", time: "", type }), ["2026-12-31 21:00"]);
+    assert.deepEqual(alertTimes({ date: "2027-01-01", time: "00:00", type }), ["2026-12-31 23:30"]);
+  }
+});
+
+test("the start alert names time, course, title and, when set, the room", () => {
+  const ev = { id: 1, date: "2027-01-12", time: "09:00", type: "exam", course: "EEE315", title: "Final", location: "A3_620" };
+  assert.ok(eventToVevent(ev, stamp).includes("DESCRIPTION:09:00 开始 · Exam · EEE315 Final · 地点 A3_620"));
+  assert.ok(eventToVevent({ ...ev, location: "" }, stamp).includes("DESCRIPTION:09:00 开始 · Exam · EEE315 Final"));
+});
+
+test("fingerprints change only for deadlines whose alerts changed", () => {
+  const ev = { id: 1, date: "2027-01-12", time: "09:00", type: "asm", course: "DB", title: "x", location: "" };
+  const old = e => `ddl-${e.id}|${e.date}|${e.time}|${e.title}|${e.course}|${e.location}`;
+  assert.equal(itemFingerprint("ddl", ev), old(ev));
+  assert.equal(itemFingerprint("ddl", { ...ev, type: "quiz", time: "" }), old({ ...ev, time: "" }));
+  assert.notEqual(itemFingerprint("ddl", { ...ev, type: "quiz" }), old(ev));
+  assert.notEqual(itemFingerprint("ddl", { ...ev, time: "00:00" }), old({ ...ev, time: "00:00" }));
 });
 
 test("done and week-level deadlines are left out", () => {

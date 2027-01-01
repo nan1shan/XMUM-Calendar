@@ -110,3 +110,71 @@ export function getDaysUntil(dateString, today) {
   const [y2, m2, d2] = today.split("-").map(Number);
   return Math.round((Date.UTC(y1, m1 - 1, d1) - Date.UTC(y2, m2 - 1, d2)) / 86400000);
 }
+
+// ── After-midnight deadlines ──────────────────────────────────
+// A deadline at 00:00–05:59 has to be finished the evening before, so it is shown on that "effective" day.
+// The stored date and time never change.
+
+export function isMidnight(time) {
+  const value = formatTaskTime(time);
+  return !!value && value >= "00:00" && value <= "05:59";
+}
+
+export function isDatedEvent(ev) {
+  return !!ev.date && !ev.date.startsWith("WEEK:");
+}
+
+export function getEffectiveDate(ev) {
+  return isMidnight(ev.time) ? addLocalDays(ev.date, -1) : ev.date;
+}
+
+// The day an item is listed under. Once its calendar date has arrived (e.g. it is 01:00 and it is due at 02:00)
+// the evening before is already over, so it stays under its own date and becomes overdue by date like any other item.
+export function getDisplayDate(ev, today) {
+  return ev.date <= today ? ev.date : getEffectiveDate(ev);
+}
+
+export function getDisplayDays(ev, today) {
+  return getDaysUntil(getDisplayDate(ev, today), today);
+}
+
+// Deadline moment in Malaysia time (UTC+8, no daylight saving) as a timestamp. No time = end of that day.
+export function getDueAt(ev) {
+  const [y, m, d] = ev.date.split("-").map(Number);
+  const [hh, mm] = (formatTaskTime(ev.time) || "23:59").split(":").map(Number);
+  return Date.UTC(y, m - 1, d, hh, mm) - 8 * 3600000;
+}
+
+export function sortByDue(events) {
+  return [...events].sort((a, b) => getDueAt(a) - getDueAt(b));
+}
+
+// After-midnight items to hand in during the night that follows `date`.
+export function getNightEvents(events, date) {
+  const next = addLocalDays(date, 1);
+  return sortByDue(events.filter(ev => ev.date === next && isMidnight(ev.time)));
+}
+
+// "今晚" + "00:00" → "今晚 24:00"; "今晚" + "02:00" → "今晚过后 02:00"
+export function formatNight(night, time, lang) {
+  const value = formatTaskTime(time);
+  if (value === "00:00") return `${night} 24:00`;
+  return lang === "zh" ? `${night}过后 ${value}` : `${night}, after midnight ${value}`;
+}
+
+// Wording for an after-midnight item seen from today; null when it should read like a normal item.
+export function getNightText(ev, today, lang) {
+  if (!isMidnight(ev.time) || ev.date <= today) return null;
+  const n = getDisplayDays(ev, today);
+  const night = lang === "zh"
+    ? (n === 0 ? "今晚" : n === 1 ? "明晚" : `${n} 天后晚上`)
+    : (n === 0 ? "tonight" : n === 1 ? "tomorrow night" : `in ${n} nights`);
+  return formatNight(night, ev.time, lang);
+}
+
+// Unfinished items still to hand in between now and 05:59 tomorrow.
+export function getDueTonight(events, today, now) {
+  return sortByDue(events.filter(ev =>
+    isDatedEvent(ev) && !ev.done && getDisplayDate(ev, today) === today && getDueAt(ev) >= now
+  ));
+}

@@ -105,3 +105,71 @@ test("days until counts calendar days", () => {
   assert.equal(getDaysUntil("2027-01-01", "2026-12-31"), 1);
   assert.equal(getDaysUntil("2026-12-01", "2026-12-05"), -4);
 });
+
+import {
+  formatNight, getDisplayDate, getDisplayDays, getDueAt, getDueTonight, getEffectiveDate,
+  getNightEvents, getNightText, isMidnight, sortByDue,
+} from "./dailyPlannerUtils.js";
+
+test("only 00:00–05:59 counts as after midnight; no time does not", () => {
+  assert.deepEqual(["00:00", "05:59", "00:00:00"].map(isMidnight), [true, true, true]);
+  assert.deepEqual(["06:00", "23:59", "", null, undefined].map(isMidnight), [false, false, false, false, false]);
+});
+
+test("effective date is the evening before, across month and year ends", () => {
+  assert.equal(getEffectiveDate({ date: "2027-01-01", time: "00:00" }), "2026-12-31");
+  assert.equal(getEffectiveDate({ date: "2027-03-01", time: "05:59" }), "2027-02-28");
+  assert.equal(getEffectiveDate({ date: "2027-01-01", time: "06:00" }), "2027-01-01");
+  assert.equal(getEffectiveDate({ date: "2027-01-01", time: "" }), "2027-01-01");
+});
+
+test("an after-midnight item is listed the evening before, then stays under its own date once that day arrives", () => {
+  const ev = { date: "2027-01-01", time: "02:00" };
+  assert.equal(getDisplayDate(ev, "2026-12-30"), "2026-12-31");
+  assert.equal(getDisplayDays(ev, "2026-12-30"), 1);
+  assert.equal(getDisplayDays(ev, "2026-12-31"), 0);
+  assert.equal(getDisplayDate(ev, "2027-01-01"), "2027-01-01"); // e.g. 01:00, still due at 02:00
+  assert.equal(getDisplayDays(ev, "2027-01-02"), -1);
+});
+
+test("night items sort after 23:59 of the same evening", () => {
+  const list = [
+    { id: "late", date: "2027-01-01", time: "02:00" },
+    { id: "zero", date: "2027-01-01", time: "00:00" },
+    { id: "morning", date: "2027-01-01", time: "06:00" },
+    { id: "evening", date: "2026-12-31", time: "23:59" },
+  ];
+  assert.deepEqual(sortByDue(list).map(ev => ev.id), ["evening", "zero", "late", "morning"]);
+  assert.deepEqual(getNightEvents(list, "2026-12-31").map(ev => ev.id), ["zero", "late"]);
+  assert.deepEqual(getNightEvents(list, "2027-01-01"), []);
+});
+
+test("night wording", () => {
+  const ev = { date: "2027-01-01", time: "00:00" };
+  assert.equal(getNightText(ev, "2026-12-31", "zh"), "今晚 24:00");
+  assert.equal(getNightText({ ...ev, time: "02:00" }, "2026-12-31", "zh"), "今晚过后 02:00");
+  assert.equal(getNightText(ev, "2026-12-30", "zh"), "明晚 24:00");
+  assert.equal(getNightText(ev, "2026-12-28", "zh"), "3 天后晚上 24:00");
+  assert.equal(getNightText(ev, "2026-12-31", "en"), "tonight 24:00");
+  assert.equal(formatNight("tonight", "02:00", "en"), "tonight, after midnight 02:00");
+  assert.equal(getNightText(ev, "2027-01-01", "zh"), null); // the night is over
+  assert.equal(getNightText({ ...ev, time: "06:00" }, "2026-12-31", "zh"), null);
+});
+
+test("due tonight runs from now to 05:59 tomorrow, undone items only", () => {
+  const events = [
+    { id: "passed", date: "2026-12-31", time: "10:00" },
+    { id: "tonight", date: "2026-12-31", time: "23:59" },
+    { id: "no-time", date: "2026-12-31", time: "" },
+    { id: "zero", date: "2027-01-01", time: "00:00" },
+    { id: "late", date: "2027-01-01", time: "05:59" },
+    { id: "tomorrow", date: "2027-01-01", time: "06:00" },
+    { id: "done", date: "2027-01-01", time: "01:00", done: true },
+    { id: "week", date: "WEEK:2026-Sep:Week 13", time: "" },
+  ];
+  const at = (date, time) => getDueAt({ date, time });
+  assert.deepEqual(getDueTonight(events, "2026-12-31", at("2026-12-31", "19:00")).map(ev => ev.id),
+    ["tonight", "no-time", "zero", "late"]);
+  // 01:00 on 1/1: 05:59 is still ahead, 00:00 has passed
+  assert.deepEqual(getDueTonight(events, "2027-01-01", at("2027-01-01", "01:00")).map(ev => ev.id), ["late", "tomorrow"]);
+});

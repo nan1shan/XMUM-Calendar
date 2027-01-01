@@ -6,14 +6,22 @@
 // - Daily task with only a period → event at the period's start (09:00 / 14:00 / 19:00), alert at start.
 // - Daily task "any time" → all-day event, alert at 08:30 that day.
 // - Deadline → event at its due time, ONE alert at 21:00 the evening before.
-//   Deadlines due 00:00–05:59 count as due the night before, so the alert moves one more day earlier.
+// - Deadline due 00:00–05:59 → counts as due the night before: 21:00 the evening before that,
+//   plus 12:00 and 20:00 on the effective day itself.
+// - Exam, midterm, quiz, presentation → 21:00 the evening before, plus 30 minutes before the start (time to walk there).
+//   Without a time there is no start, so no 30-minute alert; between 00:00 and 05:59 only the 30-minute alert.
 // Completed items and undated items are left out, so they disappear from a subscribed calendar.
+
+import { addLocalDays, formatTaskTime, getDueAt, getEffectiveDate, isMidnight } from "./dailyPlannerUtils.js";
 
 const UTC_OFFSET_MINUTES = 8 * 60; // Malaysia time, no daylight saving
 const PERIOD_START = { morning: "09:00", afternoon: "14:00", evening: "19:00" };
 const TASK_MINUTES = 30;
 const ANYTIME_ALERT = "PT8H30M";
 const DDL_ALERT_TIME = "21:00";
+const MIDNIGHT_ALERT_TIMES = ["12:00", "20:00"];
+const START_ALERT_TYPES = ["exam", "midterm", "quiz", "pre"];
+const START_ALERT_MINUTES = 30;
 
 function pad(n) { return String(n).padStart(2, "0"); }
 
@@ -29,12 +37,6 @@ function utcStamp(date) {
 }
 
 function dateValue(date) { return date.replaceAll("-", ""); }
-
-function addDaysStr(date, days) {
-  const [y, m, d] = date.split("-").map(Number);
-  const r = new Date(Date.UTC(y, m - 1, d + days));
-  return `${r.getUTCFullYear()}-${pad(r.getUTCMonth() + 1)}-${pad(r.getUTCDate())}`;
-}
 
 export function escapeText(value) {
   return String(value ?? "")
@@ -65,8 +67,6 @@ export function foldLine(line) {
   return parts.join("\r\n ");
 }
 
-function isMidnight(time) { return !!time && time >= "00:00" && time <= "05:59"; }
-
 function minutesBetween(from, to) { return Math.round((to - from) / 60000); }
 
 function alarm(trigger, description) {
@@ -84,7 +84,7 @@ export function taskToVevent(task, stamp) {
     lines.push(`SUMMARY:${escapeText(task.title)}`);
     lines.push(...alarm("PT0M", task.title));
   } else {
-    lines.push(`DTSTART;VALUE=DATE:${dateValue(task.task_date)}`, `DTEND;VALUE=DATE:${dateValue(addDaysStr(task.task_date, 1))}`);
+    lines.push(`DTSTART;VALUE=DATE:${dateValue(task.task_date)}`, `DTEND;VALUE=DATE:${dateValue(addLocalDays(task.task_date, 1))}`);
     lines.push(`SUMMARY:${escapeText(task.title)}`);
     lines.push(...alarm(ANYTIME_ALERT, task.title));
   }
@@ -98,13 +98,23 @@ const TYPE_LABEL = {
   quiz: "Quiz", pre: "Presentation", replace: "Replacement Class", other: "Other",
 };
 
+// Minutes before the deadline for each alert. `eve` is the 21:00 alert every normal deadline gets.
+function eventAlerts(ev) {
+  const due = getDueAt(ev);
+  const day = getEffectiveDate(ev);
+  const before = (date, time) => minutesBetween(localToDate(date, time), due);
+  const eve = before(addLocalDays(day, -1), DDL_ALERT_TIME);
+  const midnight = isMidnight(ev.time);
+  if (START_ALERT_TYPES.includes(ev.type)) {
+    if (!ev.time) return { eve, all: [eve] };
+    return { eve, all: midnight ? [START_ALERT_MINUTES] : [eve, START_ALERT_MINUTES] };
+  }
+  return { eve, all: midnight ? [eve, ...MIDNIGHT_ALERT_TIMES.map(time => before(day, time))] : [eve] };
+}
+
 export function eventToVevent(ev, stamp) {
   if (!ev.date || ev.date.startsWith("WEEK:") || ev.done) return null;
-  const time = ev.time || "23:59";
-  const due = localToDate(ev.date, time);
-  const effectiveDate = isMidnight(time) ? addDaysStr(ev.date, -1) : ev.date;
-  const alertAt = localToDate(addDaysStr(effectiveDate, -1), DDL_ALERT_TIME);
-  const before = minutesBetween(alertAt, due);
+  const due = new Date(getDueAt(ev));
   const summary = `DDL · ${ev.course ? ev.course + " " : ""}${ev.title}`;
   const type = TYPE_LABEL[ev.type] || "";
   const lines = [
@@ -117,7 +127,13 @@ export function eventToVevent(ev, stamp) {
     `DESCRIPTION:${escapeText([type, ev.location].filter(Boolean).join(" · "))}`,
   ];
   if (ev.location) lines.push(`LOCATION:${escapeText(ev.location)}`);
-  lines.push(...alarm(before > 0 ? `-PT${before}M` : "PT0M", summary));
+  for (const minutes of eventAlerts(ev).all) {
+    const isStart = minutes === START_ALERT_MINUTES;
+    const text = isStart
+      ? [`${formatTaskTime(ev.time)} 开始`, type, `${ev.course ? ev.course + " " : ""}${ev.title}`, ev.location && `地点 ${ev.location}`].filter(Boolean).join(" · ")
+      : summary;
+    lines.push(...alarm(`-PT${minutes}M`, text));
+  }
   lines.push("END:VEVENT");
   return lines;
 }
@@ -148,8 +164,13 @@ export function buildCalendar({ events = [], tasks = [], name = "XMUM 日历", n
 }
 
 // A fingerprint per item, used by the file export to skip items already exported unchanged.
+// Deadlines whose alerts differ from the plain 21:00 one also carry their alert times, so they are exported
+// again when the rules (or their type) change; everything else keeps its old fingerprint.
 export function itemFingerprint(kind, item) {
-  return kind === "ddl"
-    ? `ddl-${item.id}|${item.date}|${item.time}|${item.title}|${item.course}|${item.location}`
-    : `task-${item.id}|${item.task_date}|${item.start_time}|${item.period}|${item.title}`;
+  if (kind === "ddl") {
+    const { eve, all } = eventAlerts(item);
+    const alerts = all.length === 1 && all[0] === eve ? "" : `|alerts:${all.join(",")}`;
+    return `ddl-${item.id}|${item.date}|${item.time}|${item.title}|${item.course}|${item.location}${alerts}`;
+  }
+  return `task-${item.id}|${item.task_date}|${item.start_time}|${item.period}|${item.title}`;
 }

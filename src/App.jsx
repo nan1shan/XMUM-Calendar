@@ -14,7 +14,7 @@ import { getCourseProgress, getSubjectKey } from "./courseClear";
 import "./shell.css";
 import "./theme.css";
 import { createDailyPlannerTask, deleteDailyPlannerTask, fetchDailyPlannerTasks, updateDailyPlannerTask, updateDailyPlannerTaskOrder } from "./dailyPlannerApi";
-import { formatTaskTime, getAlignedWeekDates, getAlignedWeekRowCount, getDateInTimeZone, getLocalDate, shouldShowPlannerReminder, sortDayTasks } from "./dailyPlannerUtils";
+import { formatTaskTime, getAlignedWeekDates, getAlignedWeekRowCount, getDateInTimeZone, getDaysUntil, getDisplayDays, getEffectiveDate, getLocalDate, getNightEvents, getNightText, isMidnight, shouldShowPlannerReminder, sortDayTasks } from "./dailyPlannerUtils";
 
 console.log("XMUM build: dual-synced-todo-20260515-v10");
 
@@ -38,6 +38,8 @@ const LANG = {
     midnightTag: " ⚠️ 请前一天完成",
     midnightTransfer: "⚠️ 前一天完成",
     dueToday: "· 今天截止",
+    dueNight: (text) => `· ${text} 截止`,
+    nightSection: (isToday) => isToday ? "今晚截止" : "当晚截止",
     daysLeft: (n) => `· 还有 ${n} 天`,
     daysAgo: (n) => `· 已过 ${n} 天`,
     weekPanel: (l) => `${l} · 周事项`,
@@ -149,6 +151,8 @@ const LANG = {
     midnightTag: " ⚠️ finish night before",
     midnightTransfer: "⚠️ finish night before",
     dueToday: "· Due today",
+    dueNight: (text) => `· Due ${text}`,
+    nightSection: (isToday) => isToday ? "Due tonight" : "Due that night",
     daysLeft: (n) => `· ${n}d left`,
     daysAgo: (n) => `· ${n}d ago`,
     weekPanel: (l) => `${l} · Week Events`,
@@ -546,8 +550,6 @@ function getTodayMalaysia() {
   return getDateInTimeZone();
 }
 
-function isMidnight(t) { return t >= "00:00" && t <= "05:59"; }
-
 function getCacheKey(userId, semId) {
   return `xmum_events_${userId}_${semId}`;
 }
@@ -565,31 +567,16 @@ function saveCache(userId, semId, data) {
 }
 
 /**
- * Calculate effective days remaining, accounting for midnight deadlines.
- * If an event has a midnight time (00:00–05:59), it effectively needs to be
- * done the night before, so we subtract 1 from the raw diff.
- */
-function getEffectiveDiff(dateStr, timeStr, today) {
-  const rawDiff = Math.ceil(
-    (new Date(dateStr + "T00:00:00") - new Date(today + "T00:00:00")) / 86400000
-  );
-  return isMidnight(timeStr) ? rawDiff - 1 : rawDiff;
-}
-
-/**
  * Returns urgency level for a set of events on a given cell date:
  *   1  → at least one event is due in exactly 1 effective day (orange)
  *   3  → at least one event is due in 2–3 effective days (green)
  *   0  → no urgency
  */
-function getCellUrgency(dayEvents, date, today) {
-  const rawDiff = Math.ceil(
-    (new Date(date + "T00:00:00") - new Date(today + "T00:00:00")) / 86400000
-  );
+function getCellUrgency(dayEvents, today) {
   let level = 0;
   for (const ev of dayEvents) {
     if (ev.done) continue;
-    const effectiveDiff = isMidnight(ev.time) ? rawDiff - 1 : rawDiff;
+    const effectiveDiff = getDaysUntil(getEffectiveDate(ev), today);
     if (effectiveDiff === 1) return 1;           // most urgent — stop immediately
     if (effectiveDiff >= 2 && effectiveDiff <= 3) level = 3;
   }
@@ -676,6 +663,9 @@ export default function App() {
   const plannerLoading = Boolean(user && plannerLoadedUserId !== user.id);
   const rangeStartDate = addDays(today, -60);
   const rangeEndDate = addDays(today, listDays - 1);
+  // One day past the last day shown, for deadlines after that midnight. At least 17 days, so the tasks page
+  // (last selectable chip = day 13, looking 3 days ahead) is covered too.
+  const fetchEndDate = addDays(today, Math.max(listDays, 17));
   // Semester events win over range rows with the same id (they are the ones being edited).
   const allEvents = (() => {
     const ids = new Set(events.map(event => event.id));
@@ -762,7 +752,7 @@ export default function App() {
       .select("id,date,type,course,title,location,time,done")
       .eq("user_id", user.id)
       .gte("date", rangeStartDate)
-      .lte("date", rangeEndDate)
+      .lte("date", fetchEndDate)
       .then(({ data, error }) => {
         if (cancelled) return;
         if (error) {
@@ -772,7 +762,7 @@ export default function App() {
         setRangeEvents(data || []);
       });
     return () => { cancelled = true; };
-  }, [user, rangeStartDate, rangeEndDate]);
+  }, [user, rangeStartDate, fetchEndDate]);
 
   useEffect(() => {
     if (!user) return;
@@ -1456,11 +1446,11 @@ export default function App() {
       if (perm !== "granted") return;
       const soon = events.filter(e => {
         if (e.done || !e.date || e.date.startsWith("WEEK:")) return false;
-        const effectiveDiff = getEffectiveDiff(e.date, e.time, today);
+        const effectiveDiff = getDisplayDays(e, today);
         return effectiveDiff === 1 || effectiveDiff === 3;
       });
       soon.forEach(e => {
-        const effectiveDiff = getEffectiveDiff(e.date, e.time, today);
+        const effectiveDiff = getDisplayDays(e, today);
         new Notification(T.upcoming(effectiveDiff, e.title));
       });
     });
@@ -1513,6 +1503,8 @@ export default function App() {
   }
 
   const selEvents = selectedDate ? getEventsForDate(selectedDate) : [];
+  // From allEvents: the next day may be outside the selected semester.
+  const nightEvents = selectedDate ? getNightEvents(allEvents, selectedDate) : [];
   const isHoliday = selectedDate ? sem.holidays.includes(selectedDate) : false;
   const panelOpen = !!selectedDate;
 
@@ -2275,6 +2267,7 @@ export default function App() {
                     const cellType = getCellType(date, sem.specialRanges);
                     const isWknd = weekendCols.includes(di);
                     const dayEvents = getEventsForDate(date);
+                    const nightOpen = getNightEvents(allEvents, date).filter(ev => !ev.done);
                     const undoneEvents = dayEvents.filter(ev => !ev.done);
                     const doneEvents = dayEvents.filter(ev => ev.done);
                     const hasEvents = undoneEvents.length > 0;
@@ -2286,7 +2279,7 @@ export default function App() {
                     const isPast = date < today;
                     const isExam = cellType === "exam";
                     const isRevision = cellType === "revision";
-                    const urgency = getCellUrgency(dayEvents, date, today);
+                    const urgency = getCellUrgency(dayEvents, today);
                     const plannerProgress = plannerCountsByDate[date];
                     const showPlannerReminder = plannerProgress && shouldShowPlannerReminder(date, today, 3);
 
@@ -2296,6 +2289,7 @@ export default function App() {
                     if (isExam)     cls += " exam-day";
                     else if (isRevision && !hasEvents) cls += " revision";
                     if (isSelected) cls += " selected";
+                    if (nightOpen.length) cls += " has-night";
 
                     // Event-tinted background (non-exam, non-selected)
                     let cellStyle = {};
@@ -2397,6 +2391,12 @@ export default function App() {
                               </span>
                               <span className="done-dot-count">×{doneEvents.length}</span>
                             </div>
+                          )}
+                          {nightOpen.length > 0 && (
+                            <span className={`night-badge ${isToday ? "is-today" : ""}`}
+                              title={[T.nightSection(isToday), ...nightOpen.map(ev => `${ev.time} ${ev.course || T.eventNoCourse} · ${ev.title}`)].join("\n")}>
+                              🌙{nightOpen.length}
+                            </span>
                           )}
                         </div>
                       </td>
@@ -2619,6 +2619,23 @@ export default function App() {
                     </div>
                   )}
 
+                  {nightEvents.length > 0 && (
+                    <>
+                      <div className="day-calendar-section-title">🌙 {T.nightSection(selectedDate === today)}</div>
+                      <ul className="task-list panel-tasks panel-night">
+                        {nightEvents.map(ev => (
+                          <li key={ev.id} className={`task-row ${ev.done ? "is-done" : ""}`}>
+                            <button type="button" className="task-check" aria-label={lang === "zh" ? "完成" : "Done"} onClick={() => toggleDone(ev.id, ev.done)}>{ev.done ? "✓" : ""}</button>
+                            <span className="task-body">
+                              <span className="task-time">{ev.time === "00:00" ? "24:00" : ev.time}</span>
+                              <span className="task-title">{ev.course ? `${ev.course} · ` : ""}{ev.title}</span>
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+
                   <div className="day-calendar-section-title">{lang === "zh" ? "日历事项" : "Calendar Events"}</div>
                   <div className="event-list">
                     {selEvents.length === 0 && !showForm && (
@@ -2626,7 +2643,8 @@ export default function App() {
                     )}
                     {selEvents.map(ev => {
                       const tp = getTypeInfo(ev.type);
-                      const effectiveDiff = getEffectiveDiff(ev.date, ev.time, today);
+                      const effectiveDiff = getDisplayDays(ev, today);
+                      const nightText = getNightText(ev, today, lang);
                       return (
                         <div
                           key={ev.id}
@@ -2652,6 +2670,9 @@ export default function App() {
                               {isMidnight(ev.time) && <span className="midnight-tag">{T.midnightTag}</span>}
                               {/* Countdown with midnight-adjusted diff and color coding */}
                               {!ev.done && (() => {
+                                if (nightText && effectiveDiff <= 1) return (
+                                  <span className={`countdown ${effectiveDiff === 0 ? "countdown-today" : "countdown-1d"}`}>{T.dueNight(nightText)}</span>
+                                );
                                 if (effectiveDiff === 1) return (
                                   <span className="countdown countdown-1d">⚠️ {T.daysLeft(1)}</span>
                                 );

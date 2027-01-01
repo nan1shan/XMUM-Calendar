@@ -4,11 +4,12 @@ import { buildCalendar, itemFingerprint } from "./ics";
 import { addLocalDays } from "./dailyPlannerUtils";
 
 const EXPORTED_KEY = "xmum_ics_exported";
+const ICSX5_URL = "https://f-droid.org/zh_Hans/packages/at.bitfire.icsdroid";
 
 const copy = {
   zh: {
     title: "同步到手机日历",
-    intro: "提醒由手机系统日历发出：每日任务到点提醒，DDL 在前一晚 21:00 提醒一次。",
+    intro: "提醒由手机系统日历发出：每日任务到点提醒；DDL 前一晚 21:00 提醒；凌晨截止的，要交那天 12:00 和 20:00 再各提醒一次；Quiz、Presentation、期中、期末开始前 30 分钟再提醒一次（要填时间）。",
     subscribe: "订阅链接（自动更新）",
     create: "生成订阅链接",
     reset: "重置链接",
@@ -16,7 +17,14 @@ const copy = {
     copy: "复制", copied: "已复制",
     openIos: "在 iPhone 上一键订阅",
     iosHow: "iPhone：点上面的按钮，或 设置 → 日历 → 账户 → 添加账户 → 其他 → 添加已订阅的日历，粘贴链接。订阅后在该日历的设置里关掉“移除提醒”。",
-    androidHow: "安卓：安装 ICSx⁵（F-Droid 免费），点 + 粘贴链接，同步间隔设为 15 分钟或 1 小时。不要用 Google 日历网页版订阅，它刷新慢且一般不带提醒。",
+    androidHow: [
+      "在手机上打开 ICSx⁵ 的下载页（免费），往下找到最新版本，点“下载 APK”。",
+      "点开下载好的文件安装；手机提示“未知来源应用”时选允许。",
+      "打开 ICSx⁵，允许日历和通知权限。",
+      "点 +，粘贴上面的链接；同步间隔选 15 分钟或 1 小时。",
+    ],
+    androidTitle: "安卓：", androidGet: "打开 ICSx⁵ 下载页",
+    androidAvoid: "不要用 Google 日历网页版订阅，它刷新慢且一般不带提醒。",
     private: "链接里带有私密令牌，别发给别人。",
     file: "下载日历文件（不需要订阅）",
     download: "下载 .ics",
@@ -27,7 +35,7 @@ const copy = {
   },
   en: {
     title: "Sync to phone calendar",
-    intro: "Your phone's calendar sends the alerts: daily tasks at their time, deadlines once at 21:00 the evening before.",
+    intro: "Your phone's calendar sends the alerts: daily tasks at their time; deadlines at 21:00 the evening before; ones due after midnight again at 12:00 and 20:00 on the day you need to finish; quizzes, presentations, midterms and exams again 30 minutes before the start (if a time is set).",
     subscribe: "Subscription link (updates automatically)",
     create: "Create subscription link",
     reset: "Reset link",
@@ -35,7 +43,14 @@ const copy = {
     copy: "Copy", copied: "Copied",
     openIos: "Subscribe on iPhone",
     iosHow: "iPhone: tap the button above, or Settings → Calendar → Accounts → Add Account → Other → Add Subscribed Calendar and paste the link. Then turn off “Remove Alerts” for that calendar.",
-    androidHow: "Android: install ICSx⁵ (free on F-Droid), tap + and paste the link, set sync to 15 min or 1 hour. Avoid subscribing through Google Calendar on the web: it refreshes slowly and usually drops alerts.",
+    androidHow: [
+      "On your phone, open the ICSx⁵ download page (free), scroll to the latest version and tap “Download APK”.",
+      "Open the downloaded file to install it; allow installs from unknown sources when asked.",
+      "Open ICSx⁵ and allow calendar and notification access.",
+      "Tap +, paste the link above, and set sync to 15 min or 1 hour.",
+    ],
+    androidTitle: "Android:", androidGet: "Open the ICSx⁵ download page",
+    androidAvoid: "Avoid subscribing through Google Calendar on the web: it refreshes slowly and usually drops alerts.",
     private: "The link contains a private token. Don't share it.",
     file: "Download a calendar file (no subscription)",
     download: "Download .ics",
@@ -135,7 +150,12 @@ export default function CalendarSync({ user, events, tasks, today, lang }) {
             </div>
             <a className="btn btn-primary btn-block" href={url.replace(/^https?:/, "webcal:")}>{t.openIos}</a>
             <p className="muted">{t.iosHow}</p>
-            <p className="muted">{t.androidHow}</p>
+            <div className="muted sync-steps">
+              {t.androidTitle}
+              <ol>{t.androidHow.map(step => <li key={step}>{step}</li>)}</ol>
+              <a className="btn btn-small" href={ICSX5_URL} target="_blank" rel="noreferrer">{t.androidGet}</a>
+              <p>{t.androidAvoid}</p>
+            </div>
             <p className="muted">{t.private}</p>
             {confirmReset ? (
               <div className="sync-url">

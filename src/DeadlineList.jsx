@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
-import { addLocalDays, getDaysUntil } from "./dailyPlannerUtils";
+import {
+  addLocalDays, formatNight, getDaysUntil, getDisplayDate, getDisplayDays, getDueAt, getDueTonight,
+  getEffectiveDate, getNightText, isDatedEvent, isMidnight, sortByDue,
+} from "./dailyPlannerUtils";
 import Icon from "./Icons";
 
 const copy = {
@@ -9,8 +12,9 @@ const copy = {
     weekday: ["周日", "周一", "周二", "周三", "周四", "周五", "周六"],
     done: "完成", undo: "撤销", holiday: "假期", allClear: "这两周没有截止事项",
     allClearSub: "可以喘口气，或者提前安排点什么。",
-    midnight: "凌晨截止 · 前一晚做完", ago: n => `${n} 天前`,
+    midnight: "凌晨截止", ago: n => `${n} 天前`,
     unitDay: "天", unitToday: "今天", unitTomorrow: "明天", left: "剩",
+    unitTonight: "今晚", unitTomorrowNight: "明晚", late: time => `过后 ${time}`,
     upcoming: n => `接下来 ${n} 天`, items: n => `${n} 项`,
   },
   en: {
@@ -19,8 +23,9 @@ const copy = {
     weekday: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
     done: "Done", undo: "Undo", holiday: "Holiday", allClear: "Nothing due in these two weeks",
     allClearSub: "Take a breath, or plan something ahead.",
-    midnight: "After midnight · finish the night before", ago: n => `${n}d ago`,
+    midnight: "Due after midnight", ago: n => `${n}d ago`,
     unitDay: "days", unitToday: "Today", unitTomorrow: "Tmrw", left: "",
+    unitTonight: "Tonight", unitTomorrowNight: "Tmrw", late: time => `late ${time}`,
     upcoming: n => `Next ${n} days`, items: n => `${n} items`,
   },
 };
@@ -31,6 +36,8 @@ const heroCopy = {
     next: "下一个截止", none: "接下来没有截止事项", noneSub: "享受这段空档吧",
     d: "天", h: "小时", m: "分",
     due: (w, time) => `${w} ${time || ""} 截止`,
+    dueNight: text => `${text} 截止`, nightOf: w => `${w}晚`, sameDay: "今天",
+    many: (n, evening) => `${evening ? "今晚" : "今天"}还有 ${n} 项要交`,
     today: "今日任务", week: "7 天内", done: "本周完成",
     plan: "安排今天", density: "未来 14 天",
     startTitle: "把学期交给它", startText: "记下 DDL，安排每天要做的事，到点自动提醒。",
@@ -41,19 +48,14 @@ const heroCopy = {
     next: "Next deadline", none: "Nothing due next", noneSub: "Enjoy the breather",
     d: "d", h: "h", m: "m",
     due: (w, time) => `Due ${w} ${time || ""}`,
+    dueNight: text => `Due ${text}`, nightOf: w => `${w} night`, sameDay: "Today",
+    many: (n, evening) => `${n} items due ${evening ? "tonight" : "today"}`,
     today: "Today", week: "Next 7 days", done: "Done this week",
     plan: "Plan today", density: "Next 14 days",
     startTitle: "Hand your semester over", startText: "Track deadlines, plan each day, get reminded on time.",
     s1: "Add your first deadline", s2: "Plan what to do today", s3: "Sync to your phone calendar", imp: "Have a list? Import it",
   },
 };
-
-// Deadline moment in Malaysia time (UTC+8), as a timestamp.
-function dueAt(ev) {
-  const [y, m, d] = ev.date.split("-").map(Number);
-  const [hh, mm] = (ev.time || "23:59").split(":").map(Number);
-  return Date.UTC(y, m - 1, d, hh, mm) - 8 * 3600000;
-}
 
 function Ring({ value, total, size = 44 }) {
   const pct = total ? value / total : 0;
@@ -99,25 +101,35 @@ export function TodayHero({ today, events, taskCounts, lang, getVisualColor, onA
   }
 
   const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Asia/Kuala_Lumpur" }).format(now));
-  const dated = events.filter(ev => ev.date && !ev.date.startsWith("WEEK:"));
-  const next = dated.filter(ev => !ev.done && dueAt(ev) >= now).sort((a, b) => dueAt(a) - dueAt(b))[0];
+  const dated = events.filter(isDatedEvent);
+  const next = sortByDue(dated.filter(ev => !ev.done && getDueAt(ev) >= now))[0];
+  const tonight = getDueTonight(dated, today, now);
+  const shownOn = ev => getDisplayDate(ev, today);
   const weekEnd = addLocalDays(today, 6);
-  const dueWeek = dated.filter(ev => !ev.done && ev.date >= today && ev.date <= weekEnd).length;
-  const doneWeek = dated.filter(ev => ev.done && ev.date >= addLocalDays(today, -6) && ev.date <= weekEnd).length;
+  const dueWeek = dated.filter(ev => !ev.done && shownOn(ev) >= today && shownOn(ev) <= weekEnd).length;
+  const doneWeek = dated.filter(ev => ev.done && shownOn(ev) >= addLocalDays(today, -6) && shownOn(ev) <= weekEnd).length;
   const bars = Array.from({ length: 14 }, (_, i) => {
     const day = addLocalDays(today, i);
-    return { day, n: dated.filter(ev => !ev.done && ev.date === day).length };
+    return { day, n: dated.filter(ev => !ev.done && shownOn(ev) === day).length };
   });
   const maxBar = Math.max(1, ...bars.map(b => b.n));
 
   let parts = null;
   if (next) {
-    const mins = Math.max(0, Math.floor((dueAt(next) - now) / 60000));
+    const mins = Math.max(0, Math.floor((getDueAt(next) - now) / 60000));
     const d = Math.floor(mins / 1440), h = Math.floor((mins % 1440) / 60), m = mins % 60;
     parts = d > 0 ? [[d, t.d], [h, t.h]] : [[h, t.h], [m, t.m]];
   }
-  const urgent = next && dueAt(next) - now < 24 * 3600000;
-  const nextDay = next ? new Date(`${next.date}T00:00:00`) : null;
+  const urgent = next && getDueAt(next) - now < 24 * 3600000;
+
+  // "今晚 24:00" for the next two nights, "1/5 周二晚 24:00" further out, the plain date otherwise.
+  function dueText(ev) {
+    const night = getNightText(ev, today, lang);
+    const day = new Date(`${night ? getEffectiveDate(ev) : ev.date}T00:00:00`);
+    const label = `${day.getMonth() + 1}/${day.getDate()} ${w[day.getDay()]}`;
+    if (!night) return t.due(label, ev.time);
+    return t.dueNight(getDisplayDays(ev, today) <= 1 ? night : formatNight(t.nightOf(label), ev.time, lang));
+  }
 
   return (
     <section className={`hero ${urgent ? "is-urgent" : ""}`} style={next ? { "--event-color": getVisualColor(next) } : undefined}>
@@ -129,14 +141,32 @@ export function TodayHero({ today, events, taskCounts, lang, getVisualColor, onA
 
       {next ? (
         <div className="hero-next">
-          <span className="hero-label"><i />{t.next}{next.course ? ` · ${next.course}` : ""}</span>
+          <span className="hero-label"><i />
+            {tonight.length > 1
+              ? t.many(tonight.length, tonight.every(ev => getNightText(ev, today, lang) || !ev.time || ev.time >= "18:00"))
+              : `${t.next}${next.course ? ` · ${next.course}` : ""}`}
+          </span>
           <div className="hero-count">
             {parts.map(([value, unit]) => (
               <span key={unit}><b>{value}</b><small>{unit}</small></span>
             ))}
           </div>
-          <strong className="hero-title">{next.title}</strong>
-          <span className="hero-due">{t.due(`${nextDay.getMonth() + 1}/${nextDay.getDate()} ${w[nextDay.getDay()]}`, next.time)}</span>
+          {tonight.length > 1 ? (
+            <ul className="hero-tonight">
+              {tonight.map(ev => (
+                <li key={ev.id} style={{ "--event-color": getVisualColor(ev) }}>
+                  <i />
+                  <span>{ev.course && <small>{ev.course}</small>}<strong>{ev.title}</strong></span>
+                  <time>{getNightText(ev, today, lang) || ev.time || t.sameDay}</time>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <>
+              <strong className="hero-title">{next.title}</strong>
+              <span className="hero-due">{dueText(next)}</span>
+            </>
+          )}
         </div>
       ) : (
         <div className="hero-next">
@@ -166,17 +196,9 @@ export function TodayHero({ today, events, taskCounts, lang, getVisualColor, onA
   );
 }
 
-function isMidnight(time) { return !!time && time >= "00:00" && time <= "05:59"; }
-
-function effectiveDays(ev, today) {
-  let n = getDaysUntil(ev.date, today);
-  if (isMidnight(ev.time)) n -= 1;
-  return n;
-}
-
 function urgencyClass(ev, today) {
   if (ev.done) return "";
-  const n = effectiveDays(ev, today);
+  const n = getDisplayDays(ev, today);
   if (n < 0) return "is-overdue";
   if (n <= 1) return "is-urgent";
   if (n <= 3) return "is-soon";
@@ -184,12 +206,26 @@ function urgencyClass(ev, today) {
 }
 
 function Countdown({ ev, today, t }) {
-  const n = getDaysUntil(ev.date, today);
+  const n = getDisplayDays(ev, today);
+  const night = isMidnight(ev.time) && ev.date > today;
   if (ev.done) return <span className="ddl-count is-done"><Icon name="check" size={16} stroke={2.6} /></span>;
   if (n < 0) return <span className="ddl-count"><b>{-n}</b><small>{t.ago(-n).replace(/^\d+\s?/, "")}</small></span>;
+  if (night && n <= 1) {
+    return (
+      <span className="ddl-count is-word">
+        <b>{n === 0 ? t.unitTonight : t.unitTomorrowNight}</b>
+        <small>{ev.time === "00:00" ? "24:00" : t.late(ev.time)}</small>
+      </span>
+    );
+  }
   if (n === 0) return <span className="ddl-count is-word"><b>{t.unitToday}</b><small>{ev.time || ""}</small></span>;
   if (n === 1) return <span className="ddl-count is-word"><b>{t.unitTomorrow}</b><small>{ev.time || ""}</small></span>;
   return <span className="ddl-count"><b>{n}</b><small>{t.unitDay}</small></span>;
+}
+
+// "2027-01-01" → "1/1"
+function shortDate(date) {
+  return date.split("-").slice(1).map(Number).join("/");
 }
 
 function EventRow({ ev, today, t, getTypeInfo, getVisualColor, onToggleDone, onOpen }) {
@@ -205,9 +241,9 @@ function EventRow({ ev, today, t, getTypeInfo, getVisualColor, onToggleDone, onO
           <span className="type-tag">{type.label}</span>
         </span>
         <span className="ddl-title">{ev.title}</span>
-        {(ev.time || ev.location || isMidnight(ev.time)) && (
+        {(ev.time || ev.location) && (
           <span className="ddl-meta">
-            {ev.time && <span><Icon name="clock" size={13} />{ev.time}</span>}
+            {ev.time && <span><Icon name="clock" size={13} />{isMidnight(ev.time) ? `${shortDate(ev.date)} ${ev.time}` : ev.time}</span>}
             {ev.location && <span><Icon name="pin" size={13} />{ev.location}</span>}
             {isMidnight(ev.time) && !ev.done && <span className="ddl-warn"><Icon name="moon" size={13} />{t.midnight}</span>}
           </span>
@@ -224,17 +260,17 @@ export default function DeadlineList({
 }) {
   const t = copy[lang];
   const end = addLocalDays(today, days - 1);
-  const dated = events.filter(ev => ev.date && !ev.date.startsWith("WEEK:"));
-  const overdue = dated
-    .filter(ev => !ev.done && ev.date < today)
-    .sort((a, b) => a.date.localeCompare(b.date));
-  const inRange = dated
-    .filter(ev => ev.date >= today && ev.date <= end)
-    .sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")));
+  const dated = events.filter(isDatedEvent);
+  const overdue = sortByDue(dated.filter(ev => !ev.done && ev.date < today));
+  const inRange = sortByDue(dated.filter(ev => {
+    const day = getDisplayDate(ev, today);
+    return day >= today && day <= end;
+  }));
   const byDate = new Map();
   for (const ev of inRange) {
-    if (!byDate.has(ev.date)) byDate.set(ev.date, []);
-    byDate.get(ev.date).push(ev);
+    const day = getDisplayDate(ev, today);
+    if (!byDate.has(day)) byDate.set(day, []);
+    byDate.get(day).push(ev);
   }
   const rowProps = { today, t, getTypeInfo, getVisualColor, onToggleDone, onOpen: onOpenDate };
   const open = inRange.filter(ev => !ev.done).length;

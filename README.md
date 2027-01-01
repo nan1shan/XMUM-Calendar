@@ -57,9 +57,10 @@
 - **接下来 14 天**：按日期排的时间轴。每条右边的数字是「还剩几天」，3 天内变橙色，1 天内变红色。
   - 点左边的**圆圈** = 标记完成（再点一次撤销）。
   - 点**卡片** = 打开那一天，可以编辑、删除，或者顺手给这天安排任务。
-  - 时间在 00:00 到 05:59 之间的，会提示「凌晨截止，前一晚做完」。比如 Moodle 写 12.21 00:00 截止，其实 12.20 晚上就要交。
+  - 时间在 00:00 到 05:59 之间的，排在**前一天**的最后，右边写「今晚 24:00」或「今晚过后 02:00」，小字保留原始时间。比如 Moodle 写 12.21 00:00 截止，其实 12.20 晚上就要交，所以列在 12.20。
+  - 今晚要交的不止一项时，最上面的大卡片会全部列出来。
 - 拉到底点「**再看 2 周**」可以看更远。
-- 左上角可以切到**学期**视图：整个学期按周一行排开，打开时自动跳到今天所在的那一周。
+- 左上角可以切到**学期**视图：整个学期按周一行排开，打开时自动跳到今天所在的那一周。格子角落的 **🌙2** 表示那天晚上还有 2 项凌晨截止的要交（今天是红色），点开格子能看到是哪几项，也能直接勾完成。
 - 右上角的**奖杯（通关）**：一门课这学期真的全部结束了，点「通关」并确认，点亮它的奖杯。日历上的事项全勾完**不会**自动通关，因为后面可能还有没公布的任务；点错了可以取消。
 
 #### 2. 每日任务
@@ -167,9 +168,11 @@
 
 #### 安卓
 
-1. 从 F-Droid 安装免费的 **ICSx⁵**。
-2. 打开它，点 **+**，粘贴订阅链接。
-3. 同步间隔选 15 分钟或 1 小时。
+1. 在手机浏览器打开 <https://f-droid.org/zh_Hans/packages/at.bitfire.icsdroid>，往下找到最新版本，点「**下载 APK**」。这是免费的日历订阅工具 **ICSx⁵**，不用先装 F-Droid 商店。
+2. 点开下载好的文件安装。手机提示「不允许安装未知来源应用」时，点进设置选**允许**，再返回继续安装。
+3. 打开 ICSx⁵，弹出的**日历**和**通知**权限都选允许。
+4. 点 **+**，粘贴订阅链接。
+5. 同步间隔选 15 分钟或 1 小时。
 
 > 不要用 Google 日历网页版的「通过网址添加」：它刷新很慢（可能一天一次），而且一般不带提醒。
 
@@ -180,7 +183,13 @@
 | 设了具体时间的任务 | 到点提醒 |
 | 只选了时段的任务 | 上午 9:00 / 下午 14:00 / 晚上 19:00 |
 | 不限时的任务 | 当天 8:30 |
-| DDL | 截止**前一晚 21:00**；凌晨截止的再提前一天 |
+| 普通 DDL | 截止**前一晚 21:00** |
+| 凌晨（00:00–05:59）截止的 DDL | 要交的那天**前一晚 21:00**，当天 **12:00** 和 **20:00** 再各一次 |
+| Quiz、Presentation、Midterm、Exam | **前一晚 21:00**，开始前 **30 分钟**再一次（写明时间、课程和地点） |
+
+例：12 月 21 日 00:00 截止的作业，会在 12 月 19 日 21:00、20 日 12:00、20 日 20:00 提醒。
+
+Quiz、考试这几类没填时间的，只有前一晚那次；开始时间在凌晨的，只有开始前 30 分钟那次。
 
 不想订阅，也可以点「**下载 .ics**」手动导入一次。
 
@@ -213,8 +222,8 @@
 **Q：数据会自动清理吗？**
 不会。旧版「3 天自动清理」「完成后 12 小时内可撤销」这类限制都去掉了，你不删就一直在。
 
-**Q：为什么 00:00 截止的 DDL 显示在后一天？**
-因为它确实是那天的 00:00。Moodle 写「12 月 21 日 00:00」，就是 12 月 20 日晚上结束的那一刻。网站会提示「凌晨截止，前一晚做完」，手机提醒也会提前一天。
+**Q：为什么 00:00 截止的 DDL，列表里在前一天，学期格子和手机日历里在后一天？**
+Moodle 写「12 月 21 日 00:00」，就是 12 月 20 日晚上结束的那一刻，真正要交的是 20 日晚上。所以列表、任务页和顶部卡片都把它算在 20 日，写成「今晚 24:00」。保存的日期没有改：学期格子里它仍在 21 日，同时 20 日的格子角落有 🌙 标记；手机日历里也在 21 日 00:00，但提醒从 19 日晚上就开始。
 
 **Q：只知道第几周，不知道哪天？**
 快速输入里写 `课程 事项 W13`，会放进「日期待定」。知道日期后，切到学期视图点那一周，用日历图标选具体日期。
@@ -319,7 +328,8 @@ XMUM teaching weeks (Week 1, REV, EXAM) and public holidays are built in.
 - **Overdue** items stay at the top until you tick them.
 - **Date TBD** holds items you only know the week of.
 - **Next 14 days** is a timeline. The number on the right is days left (orange within 3 days, red within 1). Tap the circle to mark done; tap the card to open that day.
-- Anything due between 00:00 and 05:59 is flagged "finish the night before".
+- Anything due between 00:00 and 05:59 is listed at the end of the **day before**, as "Tonight 24:00" or "Tonight, late 02:00", with the original date in small print. In the Semester view, 🌙2 in a cell corner means two such items are due that night; open the cell to see and tick them.
+- When more than one item is due tonight, the big card lists them all.
 - **Semester** view shows the whole term by week and opens at the current week.
 - **Cleared** (trophy, top right): mark a course as finished for the semester. You confirm it yourself; ticking every deadline never does it automatically, since more work may still be announced.
 
@@ -359,14 +369,16 @@ It recognizes course codes or partial course names, dates (`12/21`, `明天` tom
 **Settings → Sync to phone calendar → generate link.**
 
 - **iPhone**: tap the one-tap subscribe button, or Settings → Calendar → Accounts → Add Account → Other → Add Subscribed Calendar. Then turn **off** "Remove Alerts" for that calendar.
-- **Android**: install **ICSx⁵** (free on F-Droid), tap **+**, paste the link, sync every 15 minutes or hourly. Avoid Google Calendar's "From URL": it refreshes slowly and drops alerts.
+- **Android**: open <https://f-droid.org/zh_Hans/packages/at.bitfire.icsdroid> on your phone and tap **Download APK** under the latest version (ICSx⁵, free; you don't need the F-Droid store). Install it, allowing unknown sources when asked. Open it, allow calendar and notification access, tap **+**, paste the link, and sync every 15 minutes or hourly. Avoid Google Calendar's "From URL": it refreshes slowly and drops alerts.
 
 | Item | Reminder |
 |---|---|
 | Task with a time | At that time |
 | Task with a period | 09:00 / 14:00 / 19:00 |
 | Any-time task | 08:30 that day |
-| Deadline | 21:00 the evening before (a day earlier if due after midnight) |
+| Deadline | 21:00 the evening before |
+| Deadline due 00:00–05:59 | 21:00 the evening before the day you need to finish, then 12:00 and 20:00 on that day |
+| Quiz, presentation, midterm, exam | 21:00 the evening before, and 30 minutes before the start (only the latter if it starts 00:00–05:59; only the former if no time is set) |
 
 Keep the link private; **Reset link** revokes it. You can also download a one-off `.ics` file.
 
